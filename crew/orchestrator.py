@@ -64,7 +64,8 @@ class Orchestrator:
 
     def _plan_call(self, run_id, system, goal):
         c = self.ctx
-        resp = c.model.complete(system, [{"role": "user", "content": goal}], [], f"orchestrator|{run_id}|plan")
+        resp = c.model.complete(system, [{"role": "user", "content": goal}], [], f"orchestrator|{run_id}|plan",
+                                max_tokens=c.meter.output_cap(run_id))
         c.ledger.append(run_id, "model_call", "orchestrator", {"step": "plan", "model": c.model.name, "stop": resp.stop_reason},
                         resp.usage.input_tokens, resp.usage.output_tokens, c.meter.cost(resp.usage))
         check_stop(resp)

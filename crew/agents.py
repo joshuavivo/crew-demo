@@ -53,7 +53,7 @@ class Specialist:
     def _call(self, run_id, key, system, messages, tools):
         c = self.ctx
         c.meter.check(run_id)                       # may raise BudgetExceeded before any spend
-        resp = c.model.complete(system, messages, tools, key)
+        resp = c.model.complete(system, messages, tools, key, max_tokens=c.meter.output_cap(run_id))
         cost = c.meter.cost(resp.usage)
         c.ledger.append(run_id, "model_call", self.name, {"step": key, "model": c.model.name, "stop": resp.stop_reason},
                         resp.usage.input_tokens, resp.usage.output_tokens, cost)

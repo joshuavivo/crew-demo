@@ -180,6 +180,7 @@ def test_real_mode_sends_thinking_blocks_back_unchanged_on_the_next_turn(tmp_pat
     replayed = calls[1]["messages"][1]
     assert replayed["role"] == "assistant"
     assert replayed["content"][0] == {"type": "thinking", "thinking": "", "signature": "sig-abc"}
+    assert calls[0]["max_tokens"] == 3000 and calls[1]["max_tokens"] < 3000   # crew.toml: $0.03 a run at $10 per million
 
 
 @pytest.mark.parametrize("stop", ["max_tokens", "refusal"])
@@ -188,14 +189,14 @@ def test_a_cut_off_or_declined_answer_fails_the_run_but_its_cost_still_counts(tm
     script = [
         NS(content=[NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})],
            usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
-        NS(content=[NS(type="text", text=half)], usage=NS(input_tokens=200, output_tokens=16000), stop_reason=stop),
+        NS(content=[NS(type="text", text=half)], usage=NS(input_tokens=200, output_tokens=2900), stop_reason=stop),
     ]
     ctx, orch, calls = _real_world(tmp_path, script)
     report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
     assert report["status"] == "failed" and stop in report["why"]
     assert outbox(ctx) == []                                    # even a complete-looking answer is not acted on
     usd, tokens = ctx.ledger.spent(run_id="t#1")
-    assert tokens == 100 + 10 + 200 + 16000 and usd > 0         # the stopped call is in the ledger and the budget
+    assert tokens == 100 + 10 + 200 + 2900 and usd > 0         # the stopped call is in the ledger and the budget
 
 
 def test_a_declined_plan_fails_the_goal_before_any_step(tmp_path):

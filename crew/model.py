@@ -3,11 +3,12 @@
 Both take the same input and return the same shape, so the rest of the code cannot tell which one
 it is talking to:
 
-    complete(system, messages, tools, key) -> Response(content=[blocks], usage=Usage, stop_reason)
+    complete(system, messages, tools, key, max_tokens=None) -> Response(content=[blocks], usage=Usage, stop_reason)
 
 `messages` and `content` use the Messages API block format (text, tool_use, tool_result, and in real mode thinking),
 as plain dicts.
 `key` names the step ("agent|task|attempt|turn"). Only the scripted model reads it.
+`max_tokens` is the most output the budget has room for. Only the real model reads it.
 """
 import json
 from dataclasses import dataclass
@@ -46,7 +47,7 @@ class ScriptedModel:
         self.fixtures = fixtures if isinstance(fixtures, dict) else json.loads(Path(fixtures).read_text())
         self.calls = []
 
-    def complete(self, system, messages, tools, key):
+    def complete(self, system, messages, tools, key, max_tokens=None):
         entry = self.fixtures.get(key)
         if entry is None:
             raise ScriptMiss(f"no scripted response for step {key!r}")
@@ -78,9 +79,10 @@ class ClaudeModel:
             client = anthropic.Anthropic()   # reads ANTHROPIC_API_KEY from the environment
         self.client = client
 
-    def complete(self, system, messages, tools, key):
+    def complete(self, system, messages, tools, key, max_tokens=None):
+        cap = self.max_tokens if max_tokens is None else max(1, min(self.max_tokens, max_tokens))
         resp = self.client.messages.create(
-            model=self.name, max_tokens=self.max_tokens, system=system, messages=messages,
+            model=self.name, max_tokens=cap, system=system, messages=messages,
             tools=[{"name": t["name"], "description": t["description"], "input_schema": t["input_schema"]}
                    for t in tools])
         blocks = []
@@ -129,7 +131,8 @@ class Meter:
     """Estimates cost from usage numbers and enforces the per-run and per-day limits.
 
     Rates come from crew.toml (one model's list prices on one date): check the provider's current pricing.
-    The limit is checked before each model call, so one call can overshoot it by that call's cost.
+    The limit is checked before each model call, and the real model's output is capped to what is left, so one
+    call can overshoot it by that call's input cost.
     """
 
     def __init__(self, ledger, cfg):
@@ -146,6 +149,16 @@ class Meter:
         day_usd, _ = self.ledger.spent(day=self.ledger.now[:10])
         if day_usd >= self.per_day:
             raise BudgetExceeded("per-day", day_usd, self.per_day)
+
+    def output_cap(self, run_id):
+        """The most output tokens the budget left for this run and this day can pay for.
+
+        The real model never asks for more than this, so a call can overshoot a limit only by its input cost.
+        """
+        run_usd, _ = self.ledger.spent(run_id=run_id)
+        day_usd, _ = self.ledger.spent(day=self.ledger.now[:10])
+        left = min(self.per_run - run_usd, self.per_day - day_usd)
+        return max(0, int(left / self.out_rate + 1e-9))
 
     def cost(self, usage):
         return usage.input_tokens * self.in_rate + usage.output_tokens * self.out_rate

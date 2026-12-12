@@ -63,3 +63,29 @@ def test_meter_stops_at_the_per_run_and_per_day_limits(tmp_path):
 def test_cost_comes_from_usage_numbers(tmp_path):
     meter = Meter(Ledger(tmp_path / "l.db"), CFG)
     assert meter.cost(Usage(1_000_000, 1_000_000)) == pytest.approx(18.0)
+
+
+def test_output_cap_is_what_the_budget_left_can_pay_for(tmp_path):
+    led = Ledger(tmp_path / "l.db")
+    led.now = "2031-03-10T08:00"
+    meter = Meter(led, CFG)                                   # $15 per million output tokens, $0.01 a run, $0.015 a day
+    assert meter.output_cap("r1") == 666                      # $0.01 / $0.000015
+    led.append("r2", "model_call", cost_usd=0.012)
+    assert meter.output_cap("r1") == 200                      # the day has $0.003 left, less than the run
+    led.append("r1", "model_call", cost_usd=0.003)
+    assert meter.output_cap("r1") == 0
+
+
+def test_real_model_asks_for_no_more_than_the_cap(tmp_path):
+    seen = []
+
+    class FakeMessages:
+        def create(self, **kw):
+            seen.append(kw["max_tokens"])
+            return NS(content=[NS(type="text", text="ok")], usage=NS(input_tokens=1, output_tokens=1), stop_reason="end_turn")
+
+    model = ClaudeModel(client=NS(messages=FakeMessages()))
+    model.complete("s", [], [], "k", max_tokens=3000)
+    model.complete("s", [], [], "k", max_tokens=99999)
+    model.complete("s", [], [], "k", max_tokens=0)
+    assert seen == [3000, 16000, 1]
