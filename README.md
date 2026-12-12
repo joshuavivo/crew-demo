@@ -194,7 +194,7 @@ policy.toml            the stand-in owner's approve, deny and edit rules
 schedule.toml          the job table      crew.toml   limits and rates
 ```
 
-See [DESIGN.md](DESIGN.md) for decisions and trade-offs and [WALKTHROUGH-OUTLINE.md](WALKTHROUGH-OUTLINE.md) for a 5 to 7 minute screen-share outline.
+See [DESIGN.md](DESIGN.md) for decisions and trade-offs.
 
 ## Credit
 
