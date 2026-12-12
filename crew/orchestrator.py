@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .agents import CHECKS, Skill, Specialist, has_work, parse_json
 from .memory import MemoryRefused
-from .model import BudgetExceeded, Meter, ModelStopped, call_model, text_of
+from .model import BudgetExceeded, Meter, ScriptMiss, call_model, text_of
 from .tools import ToolBox, ToolError
 
 
@@ -78,13 +78,18 @@ class Orchestrator:
             try:
                 c.meter.check(run_id)
                 agent = self._step(run_id, task_key, step)
-                done.append(step["agent"])
-                if agent:
-                    self._learn(run_id, task_key, agent)
             except BudgetExceeded as e:
                 return self._stopped(run_id, e, done, [s["agent"] for s in steps[n:]])
-            except (StepFailed, ToolError, RuntimeError, ValueError, KeyError) as e:
+            except ScriptMiss:              # a hole in the demo's fixtures is a bug in the demo: stop loudly
+                raise
+            except Exception as e:          # any other error ends the run as failed, so it still gets its run_end
                 return self._failed(run_id, e)
+            done.append(step["agent"])      # the step's actions ran: it is done whatever the lesson call does
+            if agent:
+                try:
+                    self._learn(run_id, task_key, agent)
+                except BudgetExceeded as e:
+                    return self._stopped(run_id, e, done, [s["agent"] for s in steps[n + 1:]])
         return self._finish(run_id, "done", done, [], "all steps done")
 
     def _step(self, run_id, task_key, step):
@@ -116,11 +121,13 @@ class Orchestrator:
         return agent
 
     def _learn(self, run_id, task_key, agent):
-        """Ask for lessons after an edit or denial. The step is already done: a failed lesson call is logged and
-        skipped, not turned into a failed run (a budget stop still stops the run)."""
+        """Ask for lessons after an edit or denial. The step is already done: any error in the lesson call is logged
+        as learn_skipped and the run goes on. A budget stop still stops the run, after this step."""
         try:
             self._learn_notes(run_id, task_key, agent)
-        except (ModelStopped, ValueError, KeyError, TypeError, AttributeError) as e:
+        except (BudgetExceeded, ScriptMiss):
+            raise
+        except Exception as e:
             self.ctx.ledger.append(run_id, "learn_skipped", agent.name, {"why": f"{type(e).__name__}: {e}"})
 
     def _learn_notes(self, run_id, task_key, agent):

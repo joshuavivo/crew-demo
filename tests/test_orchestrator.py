@@ -253,3 +253,47 @@ class DenyAll:
 
     def decide(self, tool, args):
         return Decision("deny", "no")
+
+
+def _deny_then(tmp_path, lesson):
+    """One triage step whose reply the owner denies, then `lesson` as the model's answer to the lesson call."""
+    reply = {"summary": "1 email.", "items": [{"email_id": 1, "category": "complaint", "actions": [
+        {"tool": "send_email", "args": {"to": "priya.raman@example.com", "subject": "Re: Tubeless conversions?", "body": "We will refund you."}}]}]}
+    script = [
+        NS(content=[NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})], usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
+        NS(content=[NS(type="text", text=json.dumps(reply))], usage=NS(input_tokens=200, output_tokens=50), stop_reason="end_turn"),
+    ] + ([lesson] if lesson else [])
+    ctx, orch, calls = _real_world(tmp_path, script)
+    ctx.toolbox.approver = DenyAll()
+    return ctx, orch, calls
+
+
+def test_a_budget_stop_in_the_lesson_call_still_counts_the_step_as_done(tmp_path):
+    lesson = NS(content=[NS(type="text", text='{"notes": [{"key": "x", "va')], usage=NS(input_tokens=80, output_tokens=2900), stop_reason="max_tokens")
+    ctx, orch, calls = _deny_then(tmp_path, lesson)
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}, {"agent": "follow-up", "task": "chase"}])
+    assert report["status"] == "stopped_budget"
+    assert report["done"] == ["inbox-triage"] and report["left_undone"] == ["follow-up"]
+    assert len(ctx.ledger.events(kind="run_end")) == 1
+
+
+def test_any_error_in_the_lesson_call_is_logged_and_skipped(tmp_path):
+    ctx, orch, calls = _deny_then(tmp_path, None)          # no scripted lesson: the fake client raises IndexError
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert report["status"] == "done" and "IndexError" in ctx.ledger.events(kind="learn_skipped")[0]["payload"]["why"]
+    assert len(ctx.ledger.events(kind="run_end")) == 1
+
+
+def test_an_unexpected_error_in_a_step_still_ends_the_run(tmp_path):
+    ctx, orch, calls = _real_world(tmp_path, [])            # the first model call fails with an IndexError
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert report["status"] == "failed" and "IndexError" in ctx.ledger.events(kind="run_error")[0]["payload"]["error"]
+    assert len(ctx.ledger.events(kind="run_start")) == len(ctx.ledger.events(kind="run_end")) == 1
+
+
+def test_a_plan_cut_off_by_the_budget_is_a_budget_stop(tmp_path):
+    script = [NS(content=[NS(type="text", text='{"steps": [{"age')], usage=NS(input_tokens=50, output_tokens=2990), stop_reason="max_tokens")]
+    ctx, orch, calls = _real_world(tmp_path, script)
+    report = orch.run_goal("goal#1", "Triage the inbox")
+    assert calls[0]["max_tokens"] == 3000 < 16000 and report["status"] == "stopped_budget"
+    assert not ctx.ledger.events(kind="handoff")
