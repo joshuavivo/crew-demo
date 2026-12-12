@@ -1,0 +1,150 @@
+import json
+from types import SimpleNamespace as NS
+
+import pytest
+
+from conftest import TICKS, fixtures, outbox, world
+from crew.model import ClaudeModel, ScriptedModel
+from crew.tools import Faults
+
+
+def kinds(ctx, run_id=None):
+    return [e["kind"] for e in ctx.ledger.events(run_id=run_id)]
+
+
+def run_followup(ctx, orch, slot="2031-03-10T09:00"):
+    ctx.ledger.now = slot
+    return orch.run_job(f"follow-up@{slot}#1", slot, [{"agent": "follow-up", "task": "chase"}])
+
+
+def test_a_failed_check_sends_the_work_back_once_and_the_redo_is_what_gets_acted_on(tmp_path):
+    ctx, orch, _, _ = world(tmp_path)
+    report = run_followup(ctx, orch)
+    checks = [e["payload"]["passed"] for e in ctx.ledger.events(kind="check")]
+    assert checks == [False, True] and "step_redo" in kinds(ctx) and report["status"] == "done"
+    assert all(f"quote #{q}" in m["body"] for q, m in zip((101, 102), outbox(ctx) ))   # the redone drafts, not the first ones
+
+
+def test_two_failed_checks_fail_the_step_and_nothing_is_acted_on(tmp_path):
+    fx = fixtures()
+    k = "follow-up|2031-03-10T09:00"
+    fx[k + "|a2|t1"] = fx[k + "|a1|t1"]            # the redo is just as bad
+    ctx, orch, _, _ = world(tmp_path, model=ScriptedModel(fx))
+    report = run_followup(ctx, orch)
+    assert report["status"] == "failed" and outbox(ctx) == []
+    assert not ctx.ledger.events(kind="approval_requested")
+
+
+def test_the_check_is_the_ledger_not_the_model_the_briefing_must_match_the_activity_log(tmp_path):
+    fx = fixtures()
+    for k in ("daily-briefing|2031-03-11T08:30|a1|t1",):
+        body = json.loads(fx[k]["content"][0]["text"])
+        body["counts"]["approved"] = 99
+        fx[k]["content"][0]["text"] = json.dumps(body)
+    ctx, orch, sched, ev = world(tmp_path, model=ScriptedModel(fx))
+    sched.run_due("2031-03-10T08:00"); sched.run_due("2031-03-10T08:30")
+    sched.run_due("2031-03-10T09:00"); sched.run_due("2031-03-10T09:05")
+    with pytest.raises(Exception, match="a2"):          # no scripted redo exists, so the run stops loudly at the redo
+        sched.run_due("2031-03-11T13:30")
+    assert any(e["kind"] == "check" and not e["payload"]["passed"] and "99" in e["payload"]["problems"][0] for e in ev)
+
+
+def test_a_goal_is_planned_by_the_model_and_every_step_names_a_known_specialist(tmp_path):
+    ctx, orch, sched, _ = world(tmp_path)
+    for now in TICKS:
+        sched.run_due(now)
+    ctx.ledger.now = "2031-03-11T15:30"
+    orch.run_goal("goal@2031-03-11T15:30", "triage then brief me")
+    plan = ctx.ledger.events(run_id="goal@2031-03-11T15:30", kind="plan")[0]["payload"]["steps"]
+    assert [s.split(":")[0] for s in plan] == ["inbox-triage", "daily-briefing"]
+    fx = fixtures()
+    fx["orchestrator|goal@2031-03-11T15:30|plan"]["content"][0]["text"] = json.dumps({"steps": [{"agent": "ceo", "task": "x"}]})
+    ctx2, orch2, _, _ = world(tmp_path / "b", model=ScriptedModel(fx))
+    ctx2.ledger.now = "2031-03-11T15:30"
+    assert orch2.run_goal("goal@2031-03-11T15:30", "x")["status"] == "failed"
+
+
+def test_budget_stop_is_clean_and_the_ledger_stays_consistent(tmp_path):
+    ctx, orch, sched, ev = world(tmp_path)
+    for now in TICKS:
+        sched.run_due(now)
+    ctx.ledger.now = "2031-03-11T15:30"
+    report = orch.run_goal("goal@2031-03-11T15:30", "triage then brief me")
+    assert report["status"] == "stopped_budget" and report["left_undone"] == ["daily-briefing"] and report["done"] == ["inbox-triage"]
+    led = ctx.ledger
+    stop = led.events(run_id="goal@2031-03-11T15:30", kind="budget_stop")[0]
+    assert stop["payload"]["scope"] == "per-day"
+    after = [e for e in led.events(run_id="goal@2031-03-11T15:30") if e["id"] > stop["id"]]
+    assert [e["kind"] for e in after] == ["report", "run_end"]                      # nothing runs after the stop
+    runs = {e["run_id"] for e in led.events(kind="run_start")}
+    for r in runs:                                                                  # every start has exactly one end
+        assert [e["kind"] for e in led.events(run_id=r)].count("run_end") == 1
+    for r in runs:                                                                  # report cost = sum of that run's model calls
+        rep = led.events(run_id=r, kind="report")[0]["payload"]["cost_usd"]
+        assert rep == pytest.approx(sum(e["cost_usd"] for e in led.events(run_id=r, kind="model_call")), abs=1e-4)
+
+
+def test_per_run_budget_stops_a_run_before_its_next_model_call(tmp_path):
+    cfg = tmp_path / "crew.toml"
+    cfg.write_text('[model]\nname="x"\nmax_tokens=1\n[budget]\nper_run_usd=0.001\nper_day_usd=1.0\n'
+                   '[rates]\ninput_per_mtok=3.0\noutput_per_mtok=15.0\n[stale]\ndays=3\n')
+    ctx, orch, _, _ = world(tmp_path, cfg_path=cfg)
+    report = run_followup(ctx, orch)
+    assert report["status"] == "stopped_budget"
+    assert len(ctx.ledger.events(kind="model_call")) == 1                            # one call overshot, the second never started
+    assert outbox(ctx) == []
+
+
+def test_what_one_day_teaches_the_next_day_reaches_the_prompt(tmp_path):
+    def day2(clear):
+        ctx, orch, sched, _ = world(tmp_path / ("clear" if clear else "keep"))
+        for now in ("2031-03-10T08:00", "2031-03-10T08:30", "2031-03-10T09:00", "2031-03-10T09:05"):
+            sched.run_due(now)
+        assert ctx.memory.recall("inbox-triage")                       # day 1 wrote notes
+        if clear:
+            ctx.memory.db.execute("DELETE FROM notes"); ctx.memory.db.commit()
+        sched.run_due("2031-03-11T13:30")
+        return [m["to"] for m in outbox(ctx)], ctx
+    with_mem, ctx = day2(False)
+    without, _ = day2(True)
+    assert "sam.whitfield@example.com" in with_mem                      # the reply carried no date, so the owner's rule let it through
+    assert "sam.whitfield@example.com" not in without                   # without the note the draft promises a date and is denied
+    assert any(e["kind"] == "memory_read" for e in ctx.ledger.events())
+
+
+def test_a_note_that_copies_an_email_is_refused_and_not_stored(tmp_path):
+    fx = fixtures()
+    body = "My chain snapped two days after your tune-up and I was stuck miles from home."
+    fx["inbox-triage|2031-03-10T08:00|learn"]["content"][0]["text"] = json.dumps({"notes": [{"key": "elena", "value": "Customer said: " + body}]})
+    ctx, orch, sched, _ = world(tmp_path, model=ScriptedModel(fx))
+    sched.run_due("2031-03-10T08:00")
+    assert ctx.memory.recall("inbox-triage") == {}
+    assert ctx.ledger.events(kind="memory_refused")
+
+
+def test_real_mode_path_runs_the_whole_loop_with_a_fake_client(tmp_path):
+    """The real model class, driven by a fake SDK client that replays Messages API shaped replies."""
+    calls = []
+    reply = {"summary": "1 email.", "items": [{"email_id": 1, "category": "question", "actions": [
+        {"tool": "send_email", "args": {"to": "priya.raman@example.com", "subject": "Re: Tubeless conversions?", "body": "Yes we do."}}]}]}
+    script = [
+        NS(content=[NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})], usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
+        NS(content=[NS(type="text", text="```json\n" + json.dumps(reply) + "\n```")], usage=NS(input_tokens=200, output_tokens=50), stop_reason="end_turn"),
+    ]
+
+    class FakeMessages:
+        def create(self, **kw):
+            calls.append(kw)
+            return script[len(calls) - 1]
+
+    model = ClaudeModel(client=NS(messages=FakeMessages()))
+    ctx, orch, _, _ = world(tmp_path, model=model, seed_data=False)
+    db = ctx.sandbox.crm(); db.execute("INSERT INTO emails VALUES (1,'2031-03-10T07:00','priya.raman@example.com','Tubeless conversions?','Do you convert wheels?')"); db.commit(); db.close()
+    ctx.ledger.now = "2031-03-10T08:00"
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert report["status"] == "done" and len(outbox(ctx)) == 1
+    assert [t["name"] for t in calls[0]["tools"]] == ["list_unread_emails"]       # only the skill's read tools are offered
+    assert "Inbox triage" in calls[0]["system"]                                      # the skill file is the system prompt
+    tool_result = calls[1]["messages"][-1]["content"][0]
+    assert tool_result["type"] == "tool_result" and tool_result["tool_use_id"] == "tu_1"
+    assert ctx.ledger.events(kind="model_call")[0]["payload"]["model"] == "claude-sonnet-5-5"

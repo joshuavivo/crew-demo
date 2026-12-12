@@ -1,0 +1,34 @@
+# A stand-in for the shop owner, so the demo can run without a person at the keyboard.
+# First matching rule wins. A call that matches nothing is denied.
+# `match` needs equal values; `contains` needs the text to appear in that argument.
+
+[[rule]]
+tool = "send_email"
+match = { to = "marcus.hale@example.com" }
+decision = "edit"
+reason = "remove the promised date, say the shop will confirm"
+set = { body = "Hi Marcus, thanks for checking in. Your bike is still on the stand. We will confirm a pickup time once the final inspection is done. Kestrel Cycles, Shop 1" }
+
+[[rule]]
+tool = "send_email"
+match = { to = "elena.petrova@example.com" }
+decision = "deny"
+reason = "no free work offered by email; the owner will phone her"
+
+[[rule]]
+tool = "send_email"
+contains = { body = "ready by" }
+decision = "deny"
+reason = "the owner does not promise dates in writing"
+
+[[rule]]
+tool = "send_email"
+decision = "approve"
+
+[[rule]]
+tool = "update_crm"
+decision = "approve"
+
+[[rule]]
+tool = "post_to_channel"
+decision = "approve"

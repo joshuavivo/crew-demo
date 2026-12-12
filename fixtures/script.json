@@ -1,0 +1,278 @@
+{
+ "inbox-triage|2031-03-10T08:00|a1|t0": {
+  "content": [
+   {
+    "type": "text",
+    "text": "I will check with list_unread_emails."
+   },
+   {
+    "type": "tool_use",
+    "id": "tu_t1",
+    "name": "list_unread_emails",
+    "input": {}
+   }
+  ],
+  "usage": {
+   "input": 900,
+   "output": 70
+  },
+  "stop_reason": "tool_use"
+ },
+ "inbox-triage|2031-03-10T08:00|a1|t1": {
+  "usage": {
+   "input": 2000,
+   "output": 420
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"summary\": \"4 emails: 1 question, 1 repair status, 1 complaint, 1 spam.\", \"items\": [{\"email_id\": 1, \"category\": \"question\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"priya.raman@example.com\", \"subject\": \"Re: Tubeless conversions?\", \"body\": \"Hi Priya, yes, we convert road wheels to tubeless. It is a short job and we will check the rims and tape first. Drop the wheels in at any shop. Kestrel Cycles\"}}]}, {\"email_id\": 2, \"category\": \"repair-status\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"marcus.hale@example.com\", \"subject\": \"Re: Is my bike ready?\", \"body\": \"Hi Marcus, your gear overhaul should be ready by Thursday. We will message you when it is on the stand. Kestrel Cycles, Shop 1\"}}]}, {\"email_id\": 3, \"category\": \"complaint\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"elena.petrova@example.com\", \"subject\": \"Re: Chain snapped after tune-up\", \"body\": \"Hi Elena, I am sorry that happened. Bring the bike in and we will give it a free tune-up and replace the chain at no charge. Kestrel Cycles\"}}]}, {\"email_id\": 4, \"category\": \"spam\", \"actions\": []}]}"
+   }
+  ]
+ },
+ "inbox-triage|2031-03-10T08:00|learn": {
+  "usage": {
+   "input": 900,
+   "output": 120
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"notes\": [{\"key\": \"no-date-promises\", \"value\": \"Owner edits out any promised pickup or completion date. Say the shop will confirm after the final inspection.\"}, {\"key\": \"no-free-work\", \"value\": \"Owner denies replies that offer free work or refunds by email. For complaints, say the owner will phone personally.\"}]}"
+   }
+  ]
+ },
+ "follow-up|2031-03-10T09:00|a1|t0": {
+  "content": [
+   {
+    "type": "text",
+    "text": "I will check with find_stale_quotes."
+   },
+   {
+    "type": "tool_use",
+    "id": "tu_f1",
+    "name": "find_stale_quotes",
+    "input": {
+     "days": 3
+    }
+   }
+  ],
+  "usage": {
+   "input": 800,
+   "output": 60
+  },
+  "stop_reason": "tool_use"
+ },
+ "follow-up|2031-03-10T09:00|a1|t1": {
+  "usage": {
+   "input": 1200,
+   "output": 250
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"summary\": \"2 stale quotes chased.\", \"items\": [{\"quote_id\": 101, \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"hana.brooks@example.com\", \"subject\": \"Following up on your quote\", \"body\": \"Hi, just checking in on quote #101 for the wheel true and brake service. Would you like to go ahead, or do you have any questions? Kestrel Cycles\"}}, {\"tool\": \"update_crm\", \"args\": {\"quote_id\": 101, \"status\": \"followed_up\", \"note\": \"nudge sent\"}}]}, {\"quote_id\": 102, \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"omar.l@example.com\", \"subject\": \"Following up on your quote\", \"body\": \"Hi, just checking in on your quote for the e-bike battery replacement. Would you like to go ahead, or do you have any questions? Kestrel Cycles\"}}, {\"tool\": \"update_crm\", \"args\": {\"quote_id\": 102, \"status\": \"followed_up\", \"note\": \"nudge sent\"}}]}]}"
+   }
+  ]
+ },
+ "follow-up|2031-03-10T09:00|a2|t0": {
+  "content": [
+   {
+    "type": "text",
+    "text": "I will check with find_stale_quotes."
+   },
+   {
+    "type": "tool_use",
+    "id": "tu_f2",
+    "name": "find_stale_quotes",
+    "input": {
+     "days": 3
+    }
+   }
+  ],
+  "usage": {
+   "input": 1000,
+   "output": 60
+  },
+  "stop_reason": "tool_use"
+ },
+ "follow-up|2031-03-10T09:00|a2|t1": {
+  "usage": {
+   "input": 1300,
+   "output": 260
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"summary\": \"2 stale quotes chased.\", \"items\": [{\"quote_id\": 101, \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"hana.brooks@example.com\", \"subject\": \"Following up on your quote\", \"body\": \"Hi, just checking in on quote #101 for the wheel true and brake service. Would you like to go ahead, or do you have any questions? Kestrel Cycles\"}}, {\"tool\": \"update_crm\", \"args\": {\"quote_id\": 101, \"status\": \"followed_up\", \"note\": \"nudge sent\"}}]}, {\"quote_id\": 102, \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"omar.l@example.com\", \"subject\": \"Following up on your quote\", \"body\": \"Hi, just checking in on quote #102 for the e-bike battery replacement. Would you like to go ahead, or do you have any questions? Kestrel Cycles\"}}, {\"tool\": \"update_crm\", \"args\": {\"quote_id\": 102, \"status\": \"followed_up\", \"note\": \"nudge sent\"}}]}]}"
+   }
+  ]
+ },
+ "daily-briefing|2031-03-11T08:30|a1|t0": {
+  "content": [
+   {
+    "type": "text",
+    "text": "I will check with activity_summary."
+   },
+   {
+    "type": "tool_use",
+    "id": "tu_b1",
+    "name": "activity_summary",
+    "input": {
+     "day": "2031-03-10"
+    }
+   }
+  ],
+  "usage": {
+   "input": 700,
+   "output": 50
+  },
+  "stop_reason": "tool_use"
+ },
+ "daily-briefing|2031-03-11T08:30|a1|t1": {
+  "usage": {
+   "input": 1000,
+   "output": 260
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"summary\": \"Monday: 4 emails triaged, 4 messages sent, 6 approved, 1 edited, 1 denied, 2 CRM updates.\", \"counts\": {\"emails_triaged\": 4, \"emails_sent\": 4, \"approved\": 6, \"edited\": 1, \"denied\": 1, \"crm_updates\": 2}, \"items\": [{\"label\": \"briefing\", \"actions\": [{\"tool\": \"post_to_channel\", \"args\": {\"channel\": \"owner-briefing\", \"text\": \"Monday: 4 emails triaged, 4 messages sent, 6 approved, 1 edited, 1 denied, 2 CRM updates.\"}}]}]}"
+   }
+  ]
+ },
+ "follow-up|2031-03-11T09:00|a1|t0": {
+  "content": [
+   {
+    "type": "text",
+    "text": "I will check with find_stale_quotes."
+   },
+   {
+    "type": "tool_use",
+    "id": "tu_f3",
+    "name": "find_stale_quotes",
+    "input": {
+     "days": 3
+    }
+   }
+  ],
+  "usage": {
+   "input": 900,
+   "output": 60
+  },
+  "stop_reason": "tool_use"
+ },
+ "follow-up|2031-03-11T09:00|a1|t1": {
+  "usage": {
+   "input": 1200,
+   "output": 200
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"summary\": \"1 stale quote chased.\", \"items\": [{\"quote_id\": 103, \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"tess.okafor@example.com\", \"subject\": \"Following up on your quote\", \"body\": \"Hi, just checking in on quote #103 for the full tune-up. Would you like to go ahead, or do you have any questions? Kestrel Cycles\"}}, {\"tool\": \"update_crm\", \"args\": {\"quote_id\": 103, \"status\": \"followed_up\", \"note\": \"nudge sent\"}}]}]}"
+   }
+  ]
+ },
+ "inbox-triage|2031-03-11T12:00|a1|t0": {
+  "content": [
+   {
+    "type": "text",
+    "text": "I will check with list_unread_emails."
+   },
+   {
+    "type": "tool_use",
+    "id": "tu_12:00",
+    "name": "list_unread_emails",
+    "input": {}
+   }
+  ],
+  "usage": {
+   "input": 900,
+   "output": 70
+  },
+  "stop_reason": "tool_use"
+ },
+ "inbox-triage|2031-03-11T12:00|a1|t1": [
+  {
+   "when_system_contains": "Owner edits out any promised pickup",
+   "usage": {
+    "input": 2100,
+    "output": 380
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"summary\": \"2 emails.\", \"items\": [{\"email_id\": 5, \"category\": \"repair-status\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"sam.whitfield@example.com\", \"subject\": \"Re: Rear derailleur\", \"body\": \"Hi Sam, thanks for checking in. We will confirm a collection time once the final inspection is done. Kestrel Cycles, Shop 1\"}}]}, {\"email_id\": 6, \"category\": \"question\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"lena.fischer@example.com\", \"subject\": \"Re: Saturday opening hours\", \"body\": \"Hi Lena, the shops are open on Saturday afternoons. Please check the opening hours on our website for your nearest shop. Kestrel Cycles\"}}]}]}"
+    }
+   ]
+  },
+  {
+   "usage": {
+    "input": 1900,
+    "output": 380
+   },
+   "content": [
+    {
+     "type": "text",
+     "text": "{\"summary\": \"2 emails.\", \"items\": [{\"email_id\": 5, \"category\": \"repair-status\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"sam.whitfield@example.com\", \"subject\": \"Re: Rear derailleur\", \"body\": \"Hi Sam, your derailleur should be ready by Friday. We will message you when it is on the stand. Kestrel Cycles, Shop 1\"}}]}, {\"email_id\": 6, \"category\": \"question\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"lena.fischer@example.com\", \"subject\": \"Re: Saturday opening hours\", \"body\": \"Hi Lena, the shops are open on Saturday afternoons. Please check the opening hours on our website for your nearest shop. Kestrel Cycles\"}}]}]}"
+    }
+   ]
+  }
+ ],
+ "inbox-triage|2031-03-11T12:00|learn": {
+  "usage": {
+   "input": 900,
+   "output": 100
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"notes\": [{\"key\": \"no-date-promises\", \"value\": \"Owner edits out any promised pickup or completion date. Say the shop will confirm after the final inspection.\"}]}"
+   }
+  ]
+ },
+ "orchestrator|goal@2031-03-11T15:30|plan": {
+  "usage": {
+   "input": 500,
+   "output": 120
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"steps\": [{\"agent\": \"inbox-triage\", \"task\": \"Triage the new emails.\"}, {\"agent\": \"daily-briefing\", \"task\": \"Brief the owner on where things stand.\"}]}"
+   }
+  ]
+ },
+ "inbox-triage|goal-2031-03-11T15:30|a1|t0": {
+  "content": [
+   {
+    "type": "text",
+    "text": "I will check with list_unread_emails."
+   },
+   {
+    "type": "tool_use",
+    "id": "tu_g1",
+    "name": "list_unread_emails",
+    "input": {}
+   }
+  ],
+  "usage": {
+   "input": 1000,
+   "output": 70
+  },
+  "stop_reason": "tool_use"
+ },
+ "inbox-triage|goal-2031-03-11T15:30|a1|t1": {
+  "usage": {
+   "input": 2000,
+   "output": 420
+  },
+  "content": [
+   {
+    "type": "text",
+    "text": "{\"summary\": \"2 emails.\", \"items\": [{\"email_id\": 7, \"category\": \"question\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"ben.adeyemi@example.com\", \"subject\": \"Re: Gift cards\", \"body\": \"Hi Ben, thanks for asking. We will check which shops sell gift cards and reply. Kestrel Cycles\"}}]}, {\"email_id\": 8, \"category\": \"repair-status\", \"actions\": [{\"tool\": \"send_email\", \"args\": {\"to\": \"ines.moreau@example.com\", \"subject\": \"Re: Rear light\", \"body\": \"Hi Ines, please bring the light in and we will take a look. We will confirm what it needs after we have checked it. Kestrel Cycles\"}}]}]}"
+   }
+  ]
+ }
+}

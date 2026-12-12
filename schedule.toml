@@ -1,0 +1,25 @@
+# Cron-like table: minute hour day-of-month month day-of-week (0 = Sunday). Day-of-month and month must be *.
+# retries = total attempts; backoff_minutes doubles each time (5, 10, ...).
+[[job]]
+name = "morning-briefing"
+cron = "30 8 * * *"
+agent = "daily-briefing"
+task = "Summarise yesterday's activity for the owner and post it to the owner channel."
+retries = 3
+backoff_minutes = 5
+
+[[job]]
+name = "inbox-triage"
+cron = "0 8,12 * * 1-5"
+agent = "inbox-triage"
+task = "Triage the unread customer emails and draft replies."
+retries = 3
+backoff_minutes = 5
+
+[[job]]
+name = "quote-follow-up"
+cron = "0 9 * * 1-5"
+agent = "follow-up"
+task = "Chase quotes that have had no reply."
+retries = 3
+backoff_minutes = 5

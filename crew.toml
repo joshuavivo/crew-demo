@@ -1,0 +1,16 @@
+# Settings for the demo crew. The rates are illustrative numbers for cost estimates, not a price list:
+# check the provider's current pricing before trusting a dollar figure from a real run.
+[model]
+name = "claude-sonnet-5-5"     # real mode only (alternatives: claude-haiku-5-5, claude-opus-5-5)
+max_tokens = 1024
+
+[budget]
+per_run_usd = 0.04
+per_day_usd = 0.05
+
+[rates]
+input_per_mtok = 3.0
+output_per_mtok = 15.0
+
+[stale]
+days = 3

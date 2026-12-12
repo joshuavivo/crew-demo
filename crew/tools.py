@@ -151,7 +151,8 @@ class PolicyApprover:
 
     def decide(self, tool, args):
         for r in self.rules:
-            if r["tool"] == tool and all(args.get(k) == v for k, v in r.get("match", {}).items()):
+            if (r["tool"] == tool and all(args.get(k) == v for k, v in r.get("match", {}).items())
+                    and all(v in str(args.get(k, "")) for k, v in r.get("contains", {}).items())):
                 if r["decision"] == "edit":
                     return Decision("edit", r.get("reason", ""), {**args, **r["set"]})
                 return Decision(r["decision"], r.get("reason", ""))
