@@ -1,6 +1,6 @@
 # crew-demo
 
-A small multi-agent system you can watch run: a head-of-staff agent plans the work, hands it to three specialist agents that each follow a written skill file, checks what they hand back, and lets nothing be sent or changed until a person approves that exact call. It also has a scheduler, an append-only activity log, cost limits and a small memory, so you can see what keeping an agent running after week one involves.
+A small multi-agent system you can watch run: a head-of-staff agent plans the work, hands it to three specialist agents that each follow a written skill file, checks what they hand back, and lets nothing be sent or changed until a person (in the demo, a policy file standing in for one) approves that exact call. It also has the pieces an agent needs once it has to keep running: a scheduler with retries, an append-only activity log, cost limits and a small memory.
 
 > **Honest label.** This is a demo on a fictional company (Kestrel Cycles, a made-up bike-repair chain, all names and data invented, all addresses at example.com). It has not run in production and has not served a real user. By default the "model" is a **scripted stand-in** that replays fixture answers, so the demo needs no API key and no network and produces the same run every time. A real-model mode exists but has only been tested with a fake client. See [Limits](#limits-and-what-this-does-not-do).
 
@@ -9,8 +9,8 @@ A small multi-agent system you can watch run: a head-of-staff agent plans the wo
 You need Python 3.11 or newer. Nothing else.
 
 ```sh
-git clone <this repository>
-cd crew-demo                 # the folder the clone made
+git clone https://github.com/joshuavivo/crew-demo.git
+cd crew-demo
 python3 -m crew demo        # or: make demo
 ```
 
@@ -36,7 +36,7 @@ python3 -m pytest
 4. At 15:30 the owner types a goal. The head of staff plans two steps, runs the first, hits the **daily budget**, stops cleanly and reports the second as not done.
 5. **SUMMARY**, counted from the ledger.
 
-An excerpt (copied from a real run; `...` marks cuts; a test checks that every line here appears in the real output):
+An excerpt (copied from the scripted demo's output; `...` marks cuts; a test checks that every line here appears in the real output):
 
 <!-- transcript-excerpt -->
 ```text
@@ -162,7 +162,11 @@ export ANTHROPIC_API_KEY=...          # your key, your cost
 python3 -m crew run --model real --interactive --now 2031-03-12T10:00 --goal "Triage the inbox"
 ```
 
-The default model is `claude-sonnet-5-5` (set in `crew.toml`; `claude-haiku-5-5` and `claude-opus-5-5` also exist). The real path uses the official SDK's Messages API with tool use; the same skill files become the system prompt, and the same checks, approvals, ledger and budget apply. **This path has not been run against the live API.** Tests drive the real model class end to end with a fake client: the request shape, the tool-result round trip, thinking blocks sent back unchanged on the next turn, an answer cut off at the model's `max_tokens`, stopped by the context window or declined (`refusal`) failing the run with its cost still logged, and an answer cut short by the budget ending as a budget stop, which the scheduler does not retry. Whether a live model follows the skills well enough to pass the checks is unknown. `max_tokens` is 16000 because the model's thinking counts against it, and each call asks for no more output than the budget has left. With the demo's limits ($0.03 a run) the first call of a run gets at most 3,000 output tokens and later calls less, which is likely too little for a model that thinks first, so raise `per_run_usd` and `per_day_usd` in `crew.toml` before a real run. Costs in the ledger are estimates from the rates in `crew.toml`: claude-sonnet-5-5's list prices as of December 2026, without prompt caching or batch discounts. Change them if you change the model.
+**This path has not been run against the live API.** What is and is not known:
+
+- **What runs:** the default model is `claude-sonnet-5-5` (set in `crew.toml`), called through the official SDK's Messages API with tool use. The same skill files become the system prompt, and the same checks, approvals, ledger and budget apply.
+- **What is tested, with a fake client only:** the request shape, the tool-result round trip, thinking blocks sent back unchanged on the next turn, an answer cut off at the model's `max_tokens`, stopped by the context window or declined (`refusal`) failing the run with its cost still logged, and an answer cut short by the budget ending as a budget stop, which the scheduler does not retry. Whether a live model follows the skills well enough to pass the checks is unknown.
+- **Cost:** `max_tokens` is 16000 because the model's thinking counts against it, and each call asks for no more output than the budget has left. With the demo's limits ($0.03 a run) the first call gets at most 3,000 output tokens and later calls less, likely too little for a model that thinks first, so raise `per_run_usd` and `per_day_usd` in `crew.toml` before a real run. The rates in `crew.toml` are claude-sonnet-5-5's list prices as of December 2026, without caching or batch discounts; change them if you change the model.
 
 ## Limits and what this does not do
 
