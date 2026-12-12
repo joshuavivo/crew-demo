@@ -1,0 +1,123 @@
+"""Models: a scripted stand-in (default, no network) and an opt-in real Claude model.
+
+Both take the same input and return the same shape, so the rest of the code cannot tell which one
+it is talking to:
+
+    complete(system, messages, tools, key) -> Response(content=[blocks], usage=Usage, stop_reason)
+
+`messages` and `content` use the Messages API block format (text, tool_use, tool_result), as plain dicts.
+`key` names the step ("agent|task|attempt|turn"). Only the scripted model reads it.
+"""
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+
+@dataclass
+class Usage:
+    input_tokens: int = 0
+    output_tokens: int = 0
+
+
+@dataclass
+class Response:
+    content: list
+    usage: Usage
+    stop_reason: str = "end_turn"
+
+
+def text_of(response):
+    return "".join(b["text"] for b in response.content if b["type"] == "text")
+
+
+class ScriptMiss(Exception):
+    """The script has no answer for this step. Loud on purpose: a scripted run never improvises."""
+
+
+class ScriptedModel:
+    """Fixture responses keyed by step. It does not read the prompt except for one thing:
+    an entry may be a list of variants, each with an optional `when_system_contains`, so a test
+    can show that what an agent remembers really reaches its prompt (first matching variant wins)."""
+
+    name = "scripted"
+
+    def __init__(self, fixtures):
+        self.fixtures = fixtures if isinstance(fixtures, dict) else json.loads(Path(fixtures).read_text())
+        self.calls = []
+
+    def complete(self, system, messages, tools, key):
+        entry = self.fixtures.get(key)
+        if entry is None:
+            raise ScriptMiss(f"no scripted response for step {key!r}")
+        variants = entry if isinstance(entry, list) else [entry]
+        for v in variants:
+            needle = v.get("when_system_contains")
+            if needle is None or needle in system:
+                self.calls.append(key)
+                u = v["usage"]
+                return Response(v["content"], Usage(u["input"], u["output"]), v.get("stop_reason", "end_turn"))
+        raise ScriptMiss(f"step {key!r} has variants but none matches the prompt")
+
+
+class ClaudeModel:
+    """Real model through the official `anthropic` SDK (Messages API with tool use).
+
+    Opt-in: needs `pip install anthropic` and ANTHROPIC_API_KEY. Pass `client=` to inject a fake in tests.
+    This path is covered by a test with a fake client only; it has not been run against the live API.
+    """
+
+    def __init__(self, name="claude-sonnet-5-5", max_tokens=1024, client=None):
+        self.name = name
+        self.max_tokens = max_tokens
+        if client is None:
+            try:
+                import anthropic
+            except ImportError as e:
+                raise SystemExit("real mode needs the SDK: pip install anthropic") from e
+            client = anthropic.Anthropic()   # reads ANTHROPIC_API_KEY from the environment
+        self.client = client
+
+    def complete(self, system, messages, tools, key):
+        resp = self.client.messages.create(
+            model=self.name, max_tokens=self.max_tokens, system=system, messages=messages,
+            tools=[{"name": t["name"], "description": t["description"], "input_schema": t["input_schema"]}
+                   for t in tools])
+        blocks = []
+        for b in resp.content:
+            if b.type == "text":
+                blocks.append({"type": "text", "text": b.text})
+            elif b.type == "tool_use":
+                blocks.append({"type": "tool_use", "id": b.id, "name": b.name, "input": dict(b.input)})
+        return Response(blocks, Usage(resp.usage.input_tokens, resp.usage.output_tokens), resp.stop_reason)
+
+
+class BudgetExceeded(Exception):
+    def __init__(self, scope, spent, limit):
+        super().__init__(f"{scope} budget reached: ${spent:.4f} spent of ${limit:.4f}")
+        self.scope, self.spent, self.limit = scope, spent, limit
+
+
+class Meter:
+    """Estimates cost from usage numbers and enforces the per-run and per-day limits.
+
+    Rates are illustrative values in crew.toml, not a price list: check the provider's current pricing.
+    The limit is checked before each model call, so one call can overshoot it by that call's cost.
+    """
+
+    def __init__(self, ledger, cfg):
+        self.ledger = ledger
+        self.in_rate = cfg["rates"]["input_per_mtok"] / 1e6
+        self.out_rate = cfg["rates"]["output_per_mtok"] / 1e6
+        self.per_run = cfg["budget"]["per_run_usd"]
+        self.per_day = cfg["budget"]["per_day_usd"]
+
+    def check(self, run_id):
+        run_usd, _ = self.ledger.spent(run_id=run_id)
+        if run_usd >= self.per_run:
+            raise BudgetExceeded("per-run", run_usd, self.per_run)
+        day_usd, _ = self.ledger.spent(day=self.ledger.now[:10])
+        if day_usd >= self.per_day:
+            raise BudgetExceeded("per-day", day_usd, self.per_day)
+
+    def cost(self, usage):
+        return usage.input_tokens * self.in_rate + usage.output_tokens * self.out_rate
