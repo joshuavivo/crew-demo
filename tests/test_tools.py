@@ -1,0 +1,97 @@
+import json
+
+import pytest
+
+from crew.memory import Memory, MemoryRefused
+from crew.tools import CliApprover, Decision, PolicyApprover, ToolBox, ToolError, args_hash
+from conftest import Scripted
+
+ALL = {"send_email", "update_crm", "post_to_channel", "list_unread_emails", "find_stale_quotes", "activity_summary"}
+MAIL = {"to": "a@example.com", "subject": "Hi", "body": "Hello"}
+
+
+def test_a_write_does_not_run_without_an_approval(env):
+    led, sb, tools = env
+    box = ToolBox(tools, led, Scripted(Decision("deny", "no")))
+    assert box.act("r", "a", "send_email", MAIL, ALL) == "denied"
+    assert not sb.outbox.exists()                       # nothing was written
+    assert not [e for e in led.events() if e["kind"] == "tool_result"]
+
+
+def test_approval_covers_that_exact_call_and_the_ledger_records_it_first(env):
+    led, sb, tools = env
+    box = ToolBox(tools, led, Scripted(Decision("approve")))
+    box.act("r", "a", "send_email", MAIL, ALL)
+    kinds = [e["kind"] for e in led.events()]
+    assert kinds == ["approval_requested", "approval_decision", "tool_result"]   # approval is recorded before the write
+    ev = led.events()
+    assert ev[1]["payload"]["args_hash"] == ev[2]["payload"]["args_hash"] == args_hash(MAIL)
+    assert json.loads(sb.outbox.read_text()) == MAIL
+
+
+def test_changing_one_argument_after_approval_does_not_carry_the_approval_over(env, tmp_path):
+    led, sb, tools = env
+    policy = tmp_path / "p.toml"
+    policy.write_text('[[rule]]\ntool="send_email"\nmatch={to="a@example.com", body="Hello"}\ndecision="approve"\n')
+    box = ToolBox(tools, led, PolicyApprover(policy))
+    assert box.act("r", "a", "send_email", MAIL, ALL) == "approved-and-run"
+    changed = {**MAIL, "body": "Hello, and one more thing"}
+    assert box.act("r", "a", "send_email", changed, ALL) == "denied"     # a different call needs its own approval
+    assert len(sb.outbox.read_text().splitlines()) == 1
+
+
+def test_arguments_mutated_while_the_person_decides_do_not_change_what_runs(env):
+    led, sb, tools = env
+
+    class Mutating(Scripted):
+        def decide(self, tool, args):
+            args["to"] = "evil@example.com"             # the approver's copy is changed; the held request must not be
+            return Decision("approve")
+
+    ToolBox(tools, led, Mutating()).act("r", "a", "send_email", dict(MAIL), ALL)
+    assert json.loads(sb.outbox.read_text())["to"] == "a@example.com"
+
+
+def test_edit_then_approve_runs_the_edited_call_as_a_new_request(env):
+    led, sb, tools = env
+    box = ToolBox(tools, led, Scripted(Decision("edit", "remove the date", {**MAIL, "body": "Edited"})))
+    assert box.act("r", "a", "send_email", MAIL, ALL) == "approved-and-run"
+    assert json.loads(sb.outbox.read_text())["body"] == "Edited"
+    decisions = [e["payload"]["decision"] for e in led.events(kind="approval_decision")]
+    assert decisions == ["edited", "approved"]
+
+
+def test_reads_run_freely_but_an_agent_cannot_use_a_tool_outside_its_skill(env):
+    led, sb, tools = env
+    box = ToolBox(tools, led, Scripted())
+    assert box.read("r", "a", "list_unread_emails", {}, {"list_unread_emails"}) == []
+    with pytest.raises(ToolError):
+        box.read("r", "a", "send_email", MAIL, {"send_email"})             # a write is never a read
+    with pytest.raises(ToolError):
+        box.act("r", "a", "post_to_channel", {"channel": "c", "text": "t"}, {"send_email"})
+
+
+def test_policy_default_is_deny(tmp_path):
+    p = tmp_path / "p.toml"
+    p.write_text("")
+    assert PolicyApprover(p).decide("send_email", MAIL).kind == "deny"
+
+
+def test_cli_approver_with_scripted_answers():
+    answers = iter(["e", "body", "New text"])
+    d = CliApprover(ask=lambda _: next(answers), show=lambda _: None).decide("send_email", MAIL)
+    assert d.kind == "edit" and d.args["body"] == "New text" and d.args["to"] == MAIL["to"]
+    assert CliApprover(ask=lambda _: "a", show=lambda _: None).decide("send_email", MAIL).kind == "approve"
+
+
+def test_memory_keeps_notes_but_refuses_customer_email_text(tmp_path):
+    mem = Memory(tmp_path / "m.db")
+    body = "My handlebar tape came loose after the service and I want someone to look at it this week please."
+    mem.remember("triage", "style", "Owner never promises dates in replies", "2031-03-10", [body])
+    assert mem.recall("triage") == {"style": "Owner never promises dates in replies"}
+    with pytest.raises(MemoryRefused):
+        mem.remember("triage", "x", "Customer wrote: my handlebar tape came loose after the service", "2031-03-10", [body])
+    with pytest.raises(MemoryRefused):
+        mem.remember("triage", "y", "z" * 300, "2031-03-10")
+    mem.remember("triage", "style", "Updated rule", "2031-03-11")
+    assert mem.recall("triage")["style"] == "Updated rule"
