@@ -42,7 +42,7 @@ def test_transcript_shows_every_behaviour_the_readme_promises(tmp_path):
     t = transcript(tmp_path / "x")
     for needle in ("== DAY 1", "== DAY 2", "plan:", "hands inbox-triage", "REJECTED", "sent back to follow-up once",
                    "APPROVED by", "DENIED by", "EDITED by", "(edited version)", "FAILED (find_stale_quotes",
-                   "was missed 2 time(s); running slot 2031-03-11T12:00 once", "BUDGET STOP", "left undone: daily-briefing",
+                   "was missed 2 time(s); running slot 2031-03-11T12:00 once", "BUDGET STOP", "Left undone: daily-briefing",
                    "recalls notes from earlier runs: no-date-promises", "== SUMMARY"):
         assert needle in t, needle
 

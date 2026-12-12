@@ -53,7 +53,7 @@ def render(e):
     if k == "budget_stop":
         return [f"  BUDGET STOP ({p['scope']}): ${p['spent']:.4f} spent of ${p['limit']:.4f}. Not done: {', '.join(p['undone']) or 'nothing'}"]
     if k == "report":
-        return [f"  report: {p['status']}; done: {', '.join(p['done']) or 'none'}; left undone: {', '.join(p['left_undone']) or 'none'}; "
+        return [f"  report: {p['status']}. Steps done: {', '.join(p['done']) or 'none'}. Left undone: {', '.join(p['left_undone']) or 'none'}. "
                 f"{p['tokens']} tokens, est ${p['cost_usd']:.4f}"]
     if k == "catch_up":
         return [f"  scheduler: {p['job']} was missed {len(p['missed_slots']) + 1} time(s); running slot {p['ran_slot']} once, "
