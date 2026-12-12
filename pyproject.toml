@@ -7,7 +7,7 @@ license = { text = "MIT" }
 dependencies = []
 
 [project.optional-dependencies]
-real = ["anthropic>=0.40"]
+real = ["anthropic"]
 dev = ["pytest>=8"]
 
 [tool.pytest.ini_options]
