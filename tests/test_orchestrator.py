@@ -297,3 +297,22 @@ def test_a_plan_cut_off_by_the_budget_is_a_budget_stop(tmp_path):
     report = orch.run_goal("goal#1", "Triage the inbox")
     assert calls[0]["max_tokens"] == 3000 < 16000 and report["status"] == "stopped_budget"
     assert not ctx.ledger.events(kind="handoff")
+
+
+def test_a_failed_goal_still_reports_the_steps_that_finished(tmp_path):
+    """Step 1 sends its email, then step 2's model call is declined: the report must not say nothing was done."""
+    plan = {"steps": [{"agent": "inbox-triage", "task": "triage"}, {"agent": "follow-up", "task": "chase"}]}
+    reply = {"summary": "1 email.", "items": [{"email_id": 1, "category": "question", "actions": [
+        {"tool": "send_email", "args": {"to": "priya.raman@example.com", "subject": "Re: Tubeless conversions?", "body": "Yes we do."}}]}]}
+    script = [
+        NS(content=[NS(type="text", text=json.dumps(plan))], usage=NS(input_tokens=50, output_tokens=20), stop_reason="end_turn"),
+        NS(content=[NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})], usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
+        NS(content=[NS(type="text", text=json.dumps(reply))], usage=NS(input_tokens=200, output_tokens=50), stop_reason="end_turn"),
+        NS(content=[], usage=NS(input_tokens=80, output_tokens=0), stop_reason="refusal"),
+    ]
+    ctx, orch, calls = _real_world(tmp_path, script)
+    db = ctx.sandbox.crm()
+    db.execute("INSERT INTO quotes VALUES (7,'Priya Raman','priya.raman@example.com','Wheel truing',40.0,'2031-03-01','sent',NULL)"); db.commit(); db.close()
+    report = orch.run_goal("goal#1", "Triage, then chase quotes")
+    assert len(outbox(ctx)) == 1 and report["status"] == "failed"
+    assert report["done"] == ["inbox-triage"] and report["left_undone"] == ["follow-up"]

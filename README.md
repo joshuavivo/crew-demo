@@ -69,7 +69,7 @@ RUN quote-follow-up@2031-03-10T09:00#1  (scheduled job quote-follow-up@2031-03-1
   plan: follow-up: Chase quotes that have had no reply.
   head of staff hands follow-up the task: Chase quotes that have had no reply.
   ERROR ToolError: find_stale_quotes: the CRM database is unavailable (simulated outage)
-  report: failed. Steps done: none. Left undone: none. 0 tokens, est $0.0000
+  report: failed. Steps done: none. Left undone: follow-up. 0 tokens, est $0.0000
   scheduler: quote-follow-up slot 2031-03-10T09:00 attempt 1 FAILED (find_stale_quotes: the CRM database is unavailable (simul...); retry at 2031-03-10T09:05
 
 -- scheduler tick 2031-03-10T09:05  (python -m crew run-due --now 2031-03-10T09:05)

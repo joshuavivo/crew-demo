@@ -83,7 +83,7 @@ class Orchestrator:
             except ScriptMiss:              # a hole in the demo's fixtures is a bug in the demo: stop loudly
                 raise
             except Exception as e:          # any other error ends the run as failed, so it still gets its run_end
-                return self._failed(run_id, e)
+                return self._failed(run_id, e, done, [s["agent"] for s in steps[n:]])
             done.append(step["agent"])      # the step's actions ran: it is done whatever the lesson call does
             if agent:
                 try:
@@ -150,9 +150,9 @@ class Orchestrator:
         self.ctx.ledger.append(run_id, "budget_stop", "orchestrator", {"scope": e.scope, "spent": round(e.spent, 4), "limit": e.limit, "undone": undone})
         return self._finish(run_id, "stopped_budget", done, undone, str(e))
 
-    def _failed(self, run_id, e):
+    def _failed(self, run_id, e, done=(), undone=()):
         self.ctx.ledger.append(run_id, "run_error", "orchestrator", {"error": f"{type(e).__name__}: {e}"})
-        return self._finish(run_id, "failed", [], [], str(e))
+        return self._finish(run_id, "failed", list(done), list(undone), str(e))
 
     def _finish(self, run_id, status, done, undone, why):
         led = self.ctx.ledger
