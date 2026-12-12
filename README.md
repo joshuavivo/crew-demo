@@ -45,9 +45,9 @@ RUN inbox-triage@2031-03-10T08:00#1  (scheduled job inbox-triage@2031-03-10T08:0
   plan: inbox-triage: Triage the unread customer emails and draft replies.
   head of staff hands inbox-triage the task: Triage the unread customer emails and draft replies.
   inbox-triage loads skills/inbox-triage/SKILL.md (sha256 446f386130f7)
-    model call 2031-03-10T08:00|a1|t0: 900 in, 70 out, est $0.0037
+    model call 2031-03-10T08:00|a1|t0: 900 in, 70 out, est $0.0025
     read tool list_unread_emails
-    model call 2031-03-10T08:00|a1|t1: 2000 in, 420 out, est $0.0123
+    model call 2031-03-10T08:00|a1|t1: 2000 in, 420 out, est $0.0082
   check inbox-triage (attempt 1): PASSED
   approval needed: send_email -> priya.raman@example.com  [call 6292961f810f]
     APPROVED by policy-file
@@ -59,7 +59,7 @@ RUN inbox-triage@2031-03-10T08:00#1  (scheduled job inbox-triage@2031-03-10T08:0
     ran send_email on call 73b11d72e805: queued in sandbox/outbox.jsonl (nothing is sent anywhere)
   approval needed: send_email -> elena.petrova@example.com  [call 6d8831c9f1a5]
     DENIED by policy-file: no free work offered by email; the owner will phone her
-    model call 2031-03-10T08:00|learn: 900 in, 120 out, est $0.0045
+    model call 2031-03-10T08:00|learn: 900 in, 120 out, est $0.0030
   memory[inbox-triage] no-date-promises: Owner edits out any promised pickup or completion date. Say the shop will confirm after...
   memory[inbox-triage] no-free-work: Owner denies replies that offer free work or refunds by email. For complaints, say the ...
 
@@ -77,16 +77,16 @@ RUN quote-follow-up@2031-03-10T09:00#2  (scheduled job quote-follow-up@2031-03-1
   plan: follow-up: Chase quotes that have had no reply.
   head of staff hands follow-up the task: Chase quotes that have had no reply.
   follow-up loads skills/follow-up/SKILL.md (sha256 a645fe4b8999)
-    model call 2031-03-10T09:00|a1|t0: 800 in, 60 out, est $0.0033
+    model call 2031-03-10T09:00|a1|t0: 800 in, 60 out, est $0.0022
     read tool find_stale_quotes
-    model call 2031-03-10T09:00|a1|t1: 1200 in, 250 out, est $0.0074
+    model call 2031-03-10T09:00|a1|t1: 1200 in, 250 out, est $0.0049
   check follow-up (attempt 1): REJECTED
     - quote 102: email must mention the item and 'quote #102'
   sent back to follow-up once with the reasons
   follow-up loads skills/follow-up/SKILL.md (sha256 a645fe4b8999)
-    model call 2031-03-10T09:00|a2|t0: 1000 in, 60 out, est $0.0039
+    model call 2031-03-10T09:00|a2|t0: 1000 in, 60 out, est $0.0026
     read tool find_stale_quotes
-    model call 2031-03-10T09:00|a2|t1: 1300 in, 260 out, est $0.0078
+    model call 2031-03-10T09:00|a2|t1: 1300 in, 260 out, est $0.0052
   check follow-up (attempt 2): PASSED
 
 ...
@@ -98,7 +98,7 @@ RUN inbox-triage@2031-03-11T12:00#1  (scheduled job inbox-triage@2031-03-11T12:0
   inbox-triage recalls notes from earlier runs: no-date-promises, no-free-work
 
 ...
-  BUDGET STOP (per-day): $0.0553 spent of $0.0500. Not done: daily-briefing
+  BUDGET STOP (per-day): $0.0369 spent of $0.0350. Not done: daily-briefing
 == SUMMARY (counted from the ledger) ==
   approvals: 12 approved as drafted, 1 edited then approved, 1 denied
   rejected-and-redone steps: 1
@@ -106,7 +106,7 @@ RUN inbox-triage@2031-03-11T12:00#1  (scheduled job inbox-triage@2031-03-11T12:0
   missed jobs caught up once: 1
   budget stops: 1
   notes written: 2, recalled in later runs: 2
-  ledger rows: 159; model calls: 16; 21270 tokens, est $0.0983 in total
+  ledger rows: 159; model calls: 16; 21270 tokens, est $0.0655 in total
   read the whole run back with: python -m crew log --db sandbox/demo/ledger.db
 ```
 <!-- /transcript-excerpt -->
@@ -162,7 +162,7 @@ export ANTHROPIC_API_KEY=...          # your key, your cost
 python3 -m crew run --model real --interactive --now 2031-03-12T10:00 --goal "Triage the inbox"
 ```
 
-The default model is `claude-sonnet-5-5` (set in `crew.toml`; `claude-haiku-5-5` and `claude-opus-5-5` also exist). The real path uses the official SDK's Messages API with tool use; the same skill files become the system prompt, and the same checks, approvals, ledger and budget apply. **This path has not been run against the live API.** A test drives the real model class end to end with a fake client, so the request shape, tool-result round trip and response handling are exercised, but whether a live model follows the skills well enough to pass the checks is unknown. Costs in the ledger are estimates from the rates in `crew.toml`, which are illustrative.
+The default model is `claude-sonnet-5-5` (set in `crew.toml`; `claude-haiku-5-5` and `claude-opus-5-5` also exist). The real path uses the official SDK's Messages API with tool use; the same skill files become the system prompt, and the same checks, approvals, ledger and budget apply. **This path has not been run against the live API.** A test drives the real model class end to end with a fake client, so the request shape, tool-result round trip and response handling are exercised, but whether a live model follows the skills well enough to pass the checks is unknown. Costs in the ledger are estimates from the rates in `crew.toml`: claude-sonnet-5-5's list prices as of December 2026, without prompt caching or batch discounts. Change them if you change the model.
 
 ## Limits and what this does not do
 
@@ -171,7 +171,7 @@ The default model is `claude-sonnet-5-5` (set in `crew.toml`; `claude-haiku-5-5`
 - **The gate is a convention inside one process, not a security boundary.** Code running in the same process can reach the gate. A real deployment would put the approval step in a separate process the model cannot execute in. See [SECURITY.md](SECURITY.md).
 - **Retries are not exactly-once.** If a job fails after some actions ran, the retry re-checks the CRM and inbox state; triage marks each email and follow-up marks each quote only after its actions finish, but a crash between a send and its mark can repeat one action.
 - **The clock is yours.** Time is an input (`--now`). There is no daemon; something else would need to call `run-due` every minute.
-- **Costs are estimates and the budget is checked before each call**, so one call can overshoot the limit by its own cost. Rates in `crew.toml` are illustrative.
+- **Costs are estimates and the budget is checked before each call**, so one call can overshoot the limit by its own cost. Rates in `crew.toml` are list prices from December 2026 and will go stale.
 - **The ledger is tamper-evident to ordinary code, not tamper-proof.** Triggers refuse UPDATE and DELETE; anyone who can edit the file can drop the triggers.
 - **One process, one SQLite file each for CRM, ledger and memory.** No concurrency control, no multi-user approval, no authentication.
 - **No real integrations.** "Send email", "update CRM" and "post to chat" write to files and SQLite in `sandbox/`. Nothing leaves the machine.

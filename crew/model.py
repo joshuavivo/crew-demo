@@ -100,7 +100,7 @@ class BudgetExceeded(Exception):
 class Meter:
     """Estimates cost from usage numbers and enforces the per-run and per-day limits.
 
-    Rates are illustrative values in crew.toml, not a price list: check the provider's current pricing.
+    Rates come from crew.toml (one model's list prices on one date): check the provider's current pricing.
     The limit is checked before each model call, so one call can overshoot it by that call's cost.
     """
 

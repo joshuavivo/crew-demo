@@ -42,7 +42,7 @@ To show, on fictional data and in five minutes, the parts of an agent system tha
 
 **5. "The real-model path is untested."** Mostly true. It is tested with a fake client for request shape, tool-result round trip, JSON extraction and the full job loop, and it has not touched the live API. Unknown until someone runs it: whether a live model follows the skills closely enough to pass the checks, how often it needs the redo, and what a run costs. Done: JSON is extracted from fenced or chatty answers instead of failing the job. Not done: a live trial.
 
-**Smaller ones.** The memory guard is a substring heuristic, so a paraphrase of an email would pass. The ledger triggers stop ordinary code, not someone who edits the file. Rates in `crew.toml` are illustrative. The demo's calendar is in 2031 so nobody mistakes it for real data.
+**Smaller ones.** The memory guard is a substring heuristic, so a paraphrase of an email would pass. The ledger triggers stop ordinary code, not someone who edits the file. Rates in `crew.toml` are one model's list prices on one date, so they go stale. The demo's calendar is in 2031 so nobody mistakes it for real data.
 
 ## What was left out on purpose
 
