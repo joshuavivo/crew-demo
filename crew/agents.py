@@ -24,9 +24,11 @@ class Skill:
 
 
 def parse_json(text):
-    t = text.strip()
-    t = re.sub(r"^```(?:json)?\s*|\s*```$", "", t)
-    return json.loads(t)
+    """Models sometimes wrap JSON in a code fence or a sentence. Take the outermost {...} and parse only that."""
+    a, b = text.find("{"), text.rfind("}")
+    if a < 0 or b < a:
+        raise ValueError("no JSON object in the model's answer")
+    return json.loads(text[a:b + 1])
 
 
 def yesterday(now):
