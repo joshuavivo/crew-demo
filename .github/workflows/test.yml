@@ -2,6 +2,7 @@ name: test
 
 on:
   push:
+    branches: [main]
   pull_request:
 
 permissions:
@@ -22,7 +23,7 @@ jobs:
       - name: Demo runs with only Python
         run: python -m crew demo > demo.txt && tail -9 demo.txt
       - name: Two runs are identical
-        run: rm -rf sandbox/demo && python -m crew demo | cmp - demo.txt
+        run: python -m crew demo | cmp - demo.txt      # the demo clears its own sandbox first
       - name: Tests
         run: |
           python -m pip install "pytest>=8"
