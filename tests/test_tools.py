@@ -95,3 +95,14 @@ def test_memory_keeps_notes_but_refuses_customer_email_text(tmp_path):
         mem.remember("triage", "y", "z" * 300, "2031-03-10")
     mem.remember("triage", "style", "Updated rule", "2031-03-11")
     assert mem.recall("triage")["style"] == "Updated rule"
+
+
+@pytest.mark.parametrize("note", [
+    "CUSTOMER WROTE: MY HANDLEBAR TAPE CAME LOOSE AFTER THE SERVICE",     # case changed
+    "Ends with k at it this week please.",                                # only the last 25 characters
+    "my   handlebar\ttape came\nloose after the service",                   # spacing changed
+])
+def test_the_memory_guard_sees_through_case_spacing_and_the_end_of_the_email(tmp_path, note):
+    body = "My handlebar tape came loose after the service and I want someone to look at it this week please."
+    with pytest.raises(MemoryRefused):
+        Memory(tmp_path / "m.db").remember("triage", "x", note, "2031-03-10", [body])
