@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .agents import CHECKS, Skill, Specialist, has_work, parse_json
 from .memory import MemoryRefused
-from .model import BudgetExceeded, Meter, check_stop, text_of
+from .model import BudgetExceeded, Meter, ModelStopped, call_model, text_of
 from .tools import ToolBox, ToolError
 
 
@@ -63,13 +63,8 @@ class Orchestrator:
         return self._run(run_id, f"goal-{led.now}", steps, goal, started=True)
 
     def _plan_call(self, run_id, system, goal):
-        c = self.ctx
-        resp = c.model.complete(system, [{"role": "user", "content": goal}], [], f"orchestrator|{run_id}|plan",
-                                max_tokens=c.meter.output_cap(run_id))
-        c.ledger.append(run_id, "model_call", "orchestrator", {"step": "plan", "model": c.model.name, "stop": resp.stop_reason},
-                        resp.usage.input_tokens, resp.usage.output_tokens, c.meter.cost(resp.usage))
-        check_stop(resp)
-        return resp
+        return call_model(self.ctx, run_id, "orchestrator", "plan", system, [{"role": "user", "content": goal}], [],
+                          f"orchestrator|{run_id}|plan")
 
     # -- the run --
 
@@ -82,8 +77,10 @@ class Orchestrator:
         for n, step in enumerate(steps):
             try:
                 c.meter.check(run_id)
-                self._step(run_id, task_key, step)
+                agent = self._step(run_id, task_key, step)
                 done.append(step["agent"])
+                if agent:
+                    self._learn(run_id, task_key, agent)
             except BudgetExceeded as e:
                 return self._stopped(run_id, e, done, [s["agent"] for s in steps[n:]])
             except (StepFailed, ToolError, RuntimeError, ValueError, KeyError) as e:
@@ -97,7 +94,7 @@ class Orchestrator:
         led.append(run_id, "handoff", "orchestrator", {"to": name, "task": step["task"]})
         if not has_work(name, c):
             led.append(run_id, "step_skipped", name, {"reason": "nothing to do, no model call made"})
-            return
+            return None
         feedback = None
         for attempt in (1, 2):
             out = agent.run(run_id, task_key, step["task"], attempt, feedback)
@@ -110,16 +107,23 @@ class Orchestrator:
                 feedback = problems
         else:
             raise StepFailed(f"{name} failed its acceptance rule twice: {problems}")
-        outcomes = []
         for item in out.get("items", []):
             for a in item.get("actions", []):
-                outcomes.append((a["tool"], a["args"], c.toolbox.act(run_id, name, a["tool"], a["args"], agent.skill.writes)))
+                c.toolbox.act(run_id, name, a["tool"], a["args"], agent.skill.writes)
             if "email_id" in item:   # marked only after its actions finished, so a retry does not redo it
                 led.append(run_id, "email_triaged", name, {"email_id": item["email_id"]})
         led.append(run_id, "step_done", name, {"summary": out.get("summary", "")})
-        self._learn(run_id, task_key, agent, outcomes)
+        return agent
 
-    def _learn(self, run_id, task_key, agent, outcomes):
+    def _learn(self, run_id, task_key, agent):
+        """Ask for lessons after an edit or denial. The step is already done: a failed lesson call is logged and
+        skipped, not turned into a failed run (a budget stop still stops the run)."""
+        try:
+            self._learn_notes(run_id, task_key, agent)
+        except (ModelStopped, ValueError, KeyError, TypeError, AttributeError) as e:
+            self.ctx.ledger.append(run_id, "learn_skipped", agent.name, {"why": f"{type(e).__name__}: {e}"})
+
+    def _learn_notes(self, run_id, task_key, agent):
         led = self.ctx.ledger
         decisions = [e["payload"] for e in led.events(run_id=run_id, kind="approval_decision")
                      if e["agent"] == agent.name and e["payload"]["decision"] in ("edited", "denied")]

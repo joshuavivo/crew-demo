@@ -99,14 +99,14 @@ class ClaudeModel:
 
 
 class ModelStopped(RuntimeError):
-    """The model stopped before a usable answer: cut off at max_tokens, or it declined (refusal).
+    """The model stopped before a usable answer: cut off at max_tokens or the context window, or it declined.
 
     Raised by the caller after the call is logged (so its cost still counts against the budget), instead
     of acting on a partial answer: the run fails and nothing from that answer is acted on.
     """
 
 
-FAILED_STOPS = ("max_tokens", "refusal")
+FAILED_STOPS = ("max_tokens", "refusal", "model_context_window_exceeded")
 
 
 def check_stop(resp):
@@ -160,5 +160,33 @@ class Meter:
         left = min(self.per_run - run_usd, self.per_day - day_usd)
         return max(0, int(left / self.out_rate + 1e-9))
 
+    def stop(self, run_id):
+        """The BudgetExceeded for whichever limit is tighter now (used when the cap, not the model, cut a call short)."""
+        run_usd, _ = self.ledger.spent(run_id=run_id)
+        day_usd, _ = self.ledger.spent(day=self.ledger.now[:10])
+        if self.per_run - run_usd <= self.per_day - day_usd:
+            return BudgetExceeded("per-run", run_usd, self.per_run)
+        return BudgetExceeded("per-day", day_usd, self.per_day)
+
     def cost(self, usage):
         return usage.input_tokens * self.in_rate + usage.output_tokens * self.out_rate
+
+
+def call_model(ctx, run_id, actor, step, system, messages, tools, key):
+    """One model call with the budget around it: check, cap the output, call, log, then judge how it stopped.
+
+    The call is logged before any exception, so its cost always counts. A real call cut off by the budget cap
+    (not by the model's own max_tokens) is a budget stop, which the scheduler does not retry.
+    """
+    ctx.meter.check(run_id)                                  # may raise BudgetExceeded before any spend
+    cap = ctx.meter.output_cap(run_id)
+    if cap == 0 and getattr(ctx.model, "max_tokens", None):
+        raise ctx.meter.stop(run_id)                         # not even one output token is paid for: do not call
+    resp = ctx.model.complete(system, messages, tools, key, max_tokens=cap)
+    ctx.ledger.append(run_id, "model_call", actor, {"step": step, "model": ctx.model.name, "stop": resp.stop_reason},
+                      resp.usage.input_tokens, resp.usage.output_tokens, ctx.meter.cost(resp.usage))
+    full = getattr(ctx.model, "max_tokens", None)
+    if resp.stop_reason == "max_tokens" and full and cap < full:
+        raise ctx.meter.stop(run_id)
+    check_stop(resp)
+    return resp

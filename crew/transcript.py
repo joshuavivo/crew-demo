@@ -48,6 +48,8 @@ def render(e):
         return [f"  memory[{a}] {p['key']}: {_short(p['value'], 90)}"]
     if k == "memory_refused":
         return [f"  memory[{a}] refused {p['key']}: {p['why']}"]
+    if k == "learn_skipped":
+        return [f"  memory[{a}] no lesson saved: {p['why']}"]
     if k == "run_error":
         return [f"  ERROR {p['error']}"]
     if k == "budget_stop":

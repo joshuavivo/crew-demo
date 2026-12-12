@@ -8,7 +8,7 @@ import re
 from datetime import date, timedelta
 from pathlib import Path
 
-from .model import check_stop
+from .model import call_model
 
 MAX_TURNS = 4
 
@@ -51,14 +51,7 @@ class Specialist:
                 "Finish with one JSON object in the Output format and nothing else.")
 
     def _call(self, run_id, key, system, messages, tools):
-        c = self.ctx
-        c.meter.check(run_id)                       # may raise BudgetExceeded before any spend
-        resp = c.model.complete(system, messages, tools, key, max_tokens=c.meter.output_cap(run_id))
-        cost = c.meter.cost(resp.usage)
-        c.ledger.append(run_id, "model_call", self.name, {"step": key, "model": c.model.name, "stop": resp.stop_reason},
-                        resp.usage.input_tokens, resp.usage.output_tokens, cost)
-        check_stop(resp)                            # logged first, so a cut-off call still counts
-        return resp
+        return call_model(self.ctx, run_id, self.name, key, system, messages, tools, key)
 
     def run(self, run_id, task_key, task, attempt, feedback=None):
         c = self.ctx

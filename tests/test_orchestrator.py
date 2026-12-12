@@ -5,7 +5,7 @@ import pytest
 
 from conftest import TICKS, fixtures, outbox, world
 from crew.model import ClaudeModel, ScriptedModel
-from crew.tools import Faults
+from crew.tools import Decision, Faults
 
 
 def kinds(ctx, run_id=None):
@@ -150,7 +150,7 @@ def test_real_mode_path_runs_the_whole_loop_with_a_fake_client(tmp_path):
     assert ctx.ledger.events(kind="model_call")[0]["payload"]["model"] == "claude-sonnet-5-5"
 
 
-def _real_world(tmp_path, script):
+def _real_world(tmp_path, script, max_tokens=16000):
     calls = []
 
     class FakeMessages:
@@ -158,7 +158,7 @@ def _real_world(tmp_path, script):
             calls.append(json.loads(json.dumps(kw, default=str)))   # a copy, as sent at that moment
             return script[len(calls) - 1]
 
-    model = ClaudeModel(client=NS(messages=FakeMessages()))
+    model = ClaudeModel(max_tokens=max_tokens, client=NS(messages=FakeMessages()))
     ctx, orch, _, _ = world(tmp_path, model=model, seed_data=False)
     db = ctx.sandbox.crm(); db.execute("INSERT INTO emails VALUES (1,'2031-03-10T07:00','priya.raman@example.com','Tubeless conversions?','Do you convert wheels?')"); db.commit(); db.close()
     ctx.ledger.now = "2031-03-10T08:00"
@@ -183,7 +183,7 @@ def test_real_mode_sends_thinking_blocks_back_unchanged_on_the_next_turn(tmp_pat
     assert calls[0]["max_tokens"] == 3000 and calls[1]["max_tokens"] < 3000   # crew.toml: $0.03 a run at $10 per million
 
 
-@pytest.mark.parametrize("stop", ["max_tokens", "refusal"])
+@pytest.mark.parametrize("stop", ["max_tokens", "refusal", "model_context_window_exceeded"])
 def test_a_cut_off_or_declined_answer_fails_the_run_but_its_cost_still_counts(tmp_path, stop):
     half = '{"summary": "1 email.", "items": [{"email_id": 1, "category": "question", "actions": [{"tool": "send_email", "args": {"to": "priya.raman@example.com", "subject": "Re: Tubeless conversions?", "body": "Yes we do."}}]}]}'
     script = [
@@ -191,8 +191,9 @@ def test_a_cut_off_or_declined_answer_fails_the_run_but_its_cost_still_counts(tm
            usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
         NS(content=[NS(type="text", text=half)], usage=NS(input_tokens=200, output_tokens=2900), stop_reason=stop),
     ]
-    ctx, orch, calls = _real_world(tmp_path, script)
+    ctx, orch, calls = _real_world(tmp_path, script, max_tokens=2000)   # the model's own limit, below the budget cap
     report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert calls[1]["max_tokens"] == 2000
     assert report["status"] == "failed" and stop in report["why"]
     assert outbox(ctx) == []                                    # even a complete-looking answer is not acted on
     usd, tokens = ctx.ledger.spent(run_id="t#1")
@@ -206,3 +207,49 @@ def test_a_declined_plan_fails_the_goal_before_any_step(tmp_path):
     report = orch.run_goal("goal#1", "Triage the inbox")
     assert report["status"] == "failed" and "refusal" in report["why"] and len(calls) == 1
     assert not ctx.ledger.events(kind="handoff") and ctx.ledger.spent(run_id="goal#1")[1] == 55
+
+
+def test_an_answer_cut_off_by_the_budget_cap_is_a_budget_stop_not_a_failure(tmp_path):
+    """A failure is retried by the scheduler under a fresh run budget; a budget stop is not, so it is not paid twice."""
+    script = [
+        NS(content=[NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})],
+           usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
+        NS(content=[NS(type="text", text='{"summary": "1 em')], usage=NS(input_tokens=200, output_tokens=2989), stop_reason="max_tokens"),
+    ]
+    ctx, orch, calls = _real_world(tmp_path, script)                  # 16000 configured, the budget allows ~3000
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert calls[1]["max_tokens"] < 3000
+    assert report["status"] == "stopped_budget" and report["left_undone"] == ["inbox-triage"]
+    assert outbox(ctx) == [] and ctx.ledger.spent(run_id="t#1")[1] == 100 + 10 + 200 + 2989
+
+
+def test_no_call_is_made_when_the_budget_cannot_pay_for_one_output_token(tmp_path):
+    ctx, orch, calls = _real_world(tmp_path, [])
+    ctx.ledger.append("earlier", "model_call", cost_usd=0.035 - 0.000005)   # the day has $0.000005 left: half a token
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert calls == [] and report["status"] == "stopped_budget"
+
+
+def test_a_lesson_call_that_fails_does_not_undo_a_finished_step(tmp_path):
+    """The owner denied the reply, the step finished, then the call that asks for the lesson is declined."""
+    reply = {"summary": "1 email.", "items": [{"email_id": 1, "category": "complaint", "actions": [
+        {"tool": "send_email", "args": {"to": "priya.raman@example.com", "subject": "Re: Tubeless conversions?", "body": "We will refund you."}}]}]}
+    script = [
+        NS(content=[NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})], usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
+        NS(content=[NS(type="text", text=json.dumps(reply))], usage=NS(input_tokens=200, output_tokens=50), stop_reason="end_turn"),
+        NS(content=[], usage=NS(input_tokens=80, output_tokens=0), stop_reason="refusal"),
+    ]
+    ctx, orch, calls = _real_world(tmp_path, script)
+    ctx.toolbox.approver = DenyAll()
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert len(calls) == 3                                                  # the lesson call happened and was declined
+    assert report["status"] == "done" and report["done"] == ["inbox-triage"]
+    assert ctx.ledger.events(kind="email_triaged") and ctx.ledger.events(kind="learn_skipped")
+    assert ctx.memory.recall("inbox-triage") == {}
+
+
+class DenyAll:
+    who = "test"
+
+    def decide(self, tool, args):
+        return Decision("deny", "no")
