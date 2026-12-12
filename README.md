@@ -10,7 +10,7 @@ You need Python 3.11 or newer. Nothing else.
 
 ```sh
 git clone <this repository>
-cd crew-demo
+cd crew-demo                 # the folder the clone made
 python3 -m crew demo        # or: make demo
 ```
 
