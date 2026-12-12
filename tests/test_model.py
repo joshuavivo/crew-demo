@@ -37,7 +37,7 @@ def test_real_mode_translates_the_sdk_response_with_a_fake_client():
     model = ClaudeModel(client=NS(messages=FakeMessages()))
     tools = [{"name": "list_quotes", "description": "d", "input_schema": {"type": "object", "properties": {}}, "extra": 1}]
     r = model.complete("sys", [{"role": "user", "content": "go"}], tools, "ignored-key")
-    assert seen["model"] == "claude-sonnet-5-5" and seen["system"] == "sys" and seen["max_tokens"] == 1024
+    assert seen["model"] == "claude-sonnet-5-5" and seen["system"] == "sys" and seen["max_tokens"] == 16000
     assert seen["tools"] == [{"name": "list_quotes", "description": "d", "input_schema": tools[0]["input_schema"]}]
     assert r.content == [{"type": "text", "text": "ok"}, {"type": "tool_use", "id": "tu_1", "name": "list_quotes", "input": {"n": 1}}]
     assert (r.usage.input_tokens, r.usage.output_tokens, r.stop_reason) == (11, 7, "tool_use")

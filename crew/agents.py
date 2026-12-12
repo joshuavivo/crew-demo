@@ -8,6 +8,8 @@ import re
 from datetime import date, timedelta
 from pathlib import Path
 
+from .model import check_stop
+
 MAX_TURNS = 4
 
 
@@ -55,6 +57,7 @@ class Specialist:
         cost = c.meter.cost(resp.usage)
         c.ledger.append(run_id, "model_call", self.name, {"step": key, "model": c.model.name, "stop": resp.stop_reason},
                         resp.usage.input_tokens, resp.usage.output_tokens, cost)
+        check_stop(resp)                            # logged first, so a cut-off call still counts
         return resp
 
     def run(self, run_id, task_key, task, attempt, feedback=None):

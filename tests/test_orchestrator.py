@@ -148,3 +148,60 @@ def test_real_mode_path_runs_the_whole_loop_with_a_fake_client(tmp_path):
     tool_result = calls[1]["messages"][-1]["content"][0]
     assert tool_result["type"] == "tool_result" and tool_result["tool_use_id"] == "tu_1"
     assert ctx.ledger.events(kind="model_call")[0]["payload"]["model"] == "claude-sonnet-5-5"
+
+
+def _real_world(tmp_path, script):
+    calls = []
+
+    class FakeMessages:
+        def create(self, **kw):
+            calls.append(json.loads(json.dumps(kw, default=str)))   # a copy, as sent at that moment
+            return script[len(calls) - 1]
+
+    model = ClaudeModel(client=NS(messages=FakeMessages()))
+    ctx, orch, _, _ = world(tmp_path, model=model, seed_data=False)
+    db = ctx.sandbox.crm(); db.execute("INSERT INTO emails VALUES (1,'2031-03-10T07:00','priya.raman@example.com','Tubeless conversions?','Do you convert wheels?')"); db.commit(); db.close()
+    ctx.ledger.now = "2031-03-10T08:00"
+    return ctx, orch, calls
+
+
+def test_real_mode_sends_thinking_blocks_back_unchanged_on_the_next_turn(tmp_path):
+    reply = {"summary": "1 email.", "items": [{"email_id": 1, "category": "question", "actions": [
+        {"tool": "send_email", "args": {"to": "priya.raman@example.com", "subject": "Re: Tubeless conversions?", "body": "Yes we do."}}]}]}
+    thinking = NS(type="thinking", thinking="", signature="sig-abc")
+    script = [
+        NS(content=[thinking, NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})],
+           usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
+        NS(content=[NS(type="text", text=json.dumps(reply))], usage=NS(input_tokens=200, output_tokens=50), stop_reason="end_turn"),
+    ]
+    ctx, orch, calls = _real_world(tmp_path, script)
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert report["status"] == "done"
+    replayed = calls[1]["messages"][1]
+    assert replayed["role"] == "assistant"
+    assert replayed["content"][0] == {"type": "thinking", "thinking": "", "signature": "sig-abc"}
+
+
+@pytest.mark.parametrize("stop", ["max_tokens", "refusal"])
+def test_a_cut_off_or_declined_answer_fails_the_run_but_its_cost_still_counts(tmp_path, stop):
+    half = '{"summary": "1 email.", "items": [{"email_id": 1, "category": "question", "actions": [{"tool": "send_email", "args": {"to": "priya.raman@example.com", "subject": "Re: Tubeless conversions?", "body": "Yes we do."}}]}]}'
+    script = [
+        NS(content=[NS(type="tool_use", id="tu_1", name="list_unread_emails", input={})],
+           usage=NS(input_tokens=100, output_tokens=10), stop_reason="tool_use"),
+        NS(content=[NS(type="text", text=half)], usage=NS(input_tokens=200, output_tokens=16000), stop_reason=stop),
+    ]
+    ctx, orch, calls = _real_world(tmp_path, script)
+    report = orch.run_job("t#1", "2031-03-10T08:00", [{"agent": "inbox-triage", "task": "triage"}])
+    assert report["status"] == "failed" and stop in report["why"]
+    assert outbox(ctx) == []                                    # even a complete-looking answer is not acted on
+    usd, tokens = ctx.ledger.spent(run_id="t#1")
+    assert tokens == 100 + 10 + 200 + 16000 and usd > 0         # the stopped call is in the ledger and the budget
+
+
+def test_a_declined_plan_fails_the_goal_before_any_step(tmp_path):
+    script = [NS(content=[NS(type="text", text='{"steps": [{"agent": "inbox-triage", "task": "triage"}]}')],
+                 usage=NS(input_tokens=50, output_tokens=5), stop_reason="refusal")]
+    ctx, orch, calls = _real_world(tmp_path, script)
+    report = orch.run_goal("goal#1", "Triage the inbox")
+    assert report["status"] == "failed" and "refusal" in report["why"] and len(calls) == 1
+    assert not ctx.ledger.events(kind="handoff") and ctx.ledger.spent(run_id="goal#1")[1] == 55

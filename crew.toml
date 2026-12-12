@@ -3,7 +3,7 @@
 # a dollar figure, and change the rates if you change the model.
 [model]
 name = "claude-sonnet-5-5"     # real mode only (alternatives: claude-haiku-5-5, claude-opus-5-5)
-max_tokens = 1024
+max_tokens = 16000          # covers the model's thinking as well as its answer
 
 [budget]
 per_run_usd = 0.03

@@ -10,7 +10,7 @@ from pathlib import Path
 
 from .agents import CHECKS, Skill, Specialist, has_work, parse_json
 from .memory import MemoryRefused
-from .model import BudgetExceeded, Meter, text_of
+from .model import BudgetExceeded, Meter, check_stop, text_of
 from .tools import ToolBox, ToolError
 
 
@@ -67,6 +67,7 @@ class Orchestrator:
         resp = c.model.complete(system, [{"role": "user", "content": goal}], [], f"orchestrator|{run_id}|plan")
         c.ledger.append(run_id, "model_call", "orchestrator", {"step": "plan", "model": c.model.name, "stop": resp.stop_reason},
                         resp.usage.input_tokens, resp.usage.output_tokens, c.meter.cost(resp.usage))
+        check_stop(resp)
         return resp
 
     # -- the run --

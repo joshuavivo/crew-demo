@@ -5,7 +5,8 @@ it is talking to:
 
     complete(system, messages, tools, key) -> Response(content=[blocks], usage=Usage, stop_reason)
 
-`messages` and `content` use the Messages API block format (text, tool_use, tool_result), as plain dicts.
+`messages` and `content` use the Messages API block format (text, tool_use, tool_result, and in real mode thinking),
+as plain dicts.
 `key` names the step ("agent|task|attempt|turn"). Only the scripted model reads it.
 """
 import json
@@ -66,7 +67,7 @@ class ClaudeModel:
     This path is covered by a test with a fake client only; it has not been run against the live API.
     """
 
-    def __init__(self, name="claude-sonnet-5-5", max_tokens=1024, client=None):
+    def __init__(self, name="claude-sonnet-5-5", max_tokens=16000, client=None):
         self.name = name
         self.max_tokens = max_tokens
         if client is None:
@@ -88,7 +89,34 @@ class ClaudeModel:
                 blocks.append({"type": "text", "text": b.text})
             elif b.type == "tool_use":
                 blocks.append({"type": "tool_use", "id": b.id, "name": b.name, "input": dict(b.input)})
+            else:
+                # thinking and redacted_thinking blocks go back to the model unchanged on the next turn;
+                # newer models check that their earlier turns come back unchanged, so dropping them can fail the request
+                blocks.append(_as_dict(b))
         return Response(blocks, Usage(resp.usage.input_tokens, resp.usage.output_tokens), resp.stop_reason)
+
+
+class ModelStopped(RuntimeError):
+    """The model stopped before a usable answer: cut off at max_tokens, or it declined (refusal).
+
+    Raised by the caller after the call is logged (so its cost still counts against the budget), instead
+    of acting on a partial answer: the run fails and nothing from that answer is acted on.
+    """
+
+
+FAILED_STOPS = ("max_tokens", "refusal")
+
+
+def check_stop(resp):
+    if resp.stop_reason in FAILED_STOPS:
+        raise ModelStopped(f"model stopped with {resp.stop_reason!r} before a usable answer "
+                           f"({resp.usage.output_tokens} output tokens)")
+
+
+def _as_dict(block):
+    if hasattr(block, "model_dump"):                    # SDK objects
+        return block.model_dump(exclude_none=True)
+    return {k: v for k, v in vars(block).items() if v is not None}
 
 
 class BudgetExceeded(Exception):
