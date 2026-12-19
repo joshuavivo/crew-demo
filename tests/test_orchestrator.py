@@ -25,6 +25,26 @@ def test_a_failed_check_sends_the_work_back_once_and_the_redo_is_what_gets_acted
     assert all(f"quote #{q}" in m["body"] for q, m in zip((101, 102), outbox(ctx) ))   # the redone drafts, not the first ones
 
 
+def test_a_malformed_first_answer_is_sent_back_like_any_bad_work_and_nothing_is_acted_on_from_it(tmp_path):
+    """Valid JSON of the wrong shape (an item with no quote_id, an email with no args) used to raise inside the check,
+    so the run failed and the redo never happened."""
+    fx = fixtures()
+    k = "follow-up|2031-03-10T09:00"
+    bad = json.loads(fx[k + "|a2|t1"]["content"][0]["text"])
+    del bad["items"][0]["quote_id"]
+    del bad["items"][1]["actions"][0]["args"]
+    fx[k + "|a1|t1"]["content"][0]["text"] = json.dumps(bad)
+    ctx, orch, _, _ = world(tmp_path, model=ScriptedModel(fx))
+    report = run_followup(ctx, orch)
+    checks = ctx.ledger.events(kind="check")
+    assert [c["payload"]["passed"] for c in checks] == [False, True] and report["status"] == "done"
+    assert "quote_id" in checks[0]["payload"]["problems"][0] and "args" in checks[0]["payload"]["problems"][1]
+    assert kinds(ctx).count("step_redo") == 1 and not ctx.ledger.events(kind="run_error")
+    first_attempt = [e for e in ctx.ledger.events() if e["id"] < checks[0]["id"]]
+    assert not [e for e in first_attempt if e["kind"] == "approval_requested"]   # nothing from the bad draft was offered for approval
+    assert all(f"quote #{q}" in m["body"] for q, m in zip((101, 102), outbox(ctx)))
+
+
 def test_two_failed_checks_fail_the_step_and_nothing_is_acted_on(tmp_path):
     fx = fixtures()
     k = "follow-up|2031-03-10T09:00"

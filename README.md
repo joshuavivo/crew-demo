@@ -179,7 +179,7 @@ python3 -m crew run --model real --interactive --now 2031-03-12T10:00 --goal "Tr
 - **The ledger is tamper-evident to ordinary code, not tamper-proof.** Triggers refuse UPDATE and DELETE; anyone who can edit the file can drop the triggers.
 - **One process, one SQLite file each for CRM, ledger and memory.** No concurrency control, no multi-user approval, no authentication.
 - **No real integrations.** "Send email", "update CRM" and "post to chat" write to files and SQLite in `sandbox/`. Nothing leaves the machine.
-- **Small by design.** About 1,240 lines of source (counting blanks and docstrings, excluding tests, fixtures and the vendored gate). No framework, no vector store, no prompt-injection filter beyond the gate.
+- **Small by design.** About 1,290 lines of source (counting blanks and docstrings, excluding tests, fixtures and the vendored gate). No framework, no vector store, no prompt-injection filter beyond the gate.
 
 ## Layout
 
