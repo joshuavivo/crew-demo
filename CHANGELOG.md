@@ -21,6 +21,9 @@ stand-in for the model; real mode uses the Claude Messages API and has been test
   DELETE. Before, "rows are only ever added" was a convention of the `Memory` class, and a test cleared the table
   with `DELETE`. The triggers are created if missing, so an existing sandbox file gains them when it is opened.
   The test that needed "day 2 without the notes" now swaps in an empty memory file instead of deleting rows.
+- `update_crm` took a `note`, showed it to the approver, and then threw it away. It is now stored in a new nullable
+  `note` column on the demo `quotes` table, written in the same UPDATE as the status. A sandbox file made before
+  this gains the column the next time it is opened. The demo transcript is unchanged.
 
 ### Corrections to the commit history
 - Commit eb9556d's message says the budgets drop by the same factor as the rates. They do not; the values in

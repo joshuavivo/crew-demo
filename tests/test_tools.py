@@ -62,6 +62,38 @@ def test_edit_then_approve_runs_the_edited_call_as_a_new_request(env):
     assert decisions == ["edited", "approved"]
 
 
+def _insert_quote(sb):
+    db = sb.crm()
+    db.execute("INSERT INTO quotes (id, customer, email, item, amount, sent_on, status, last_reply_on) "
+               "VALUES (7, 'A', 'a@example.com', 'tune-up', 40.0, '2031-03-01', 'sent', NULL)")
+    db.commit(); db.close()
+
+
+def test_update_crm_stores_the_note_the_approver_was_shown(env):
+    led, sb, tools = env
+    _insert_quote(sb)
+    args = {"quote_id": 7, "status": "followed_up", "note": "nudge sent"}
+    ToolBox(tools, led, Scripted(Decision("approve"))).act("r", "a", "update_crm", args, ALL)
+    db = sb.crm()
+    row = db.execute("SELECT status, note FROM quotes WHERE id=7").fetchone()
+    db.close()
+    assert (row["status"], row["note"]) == ("followed_up", "nudge sent")
+
+
+def test_a_crm_file_made_before_notes_were_stored_gains_the_column(tmp_path):
+    from crew.tools import Sandbox
+    sb = Sandbox(tmp_path / "old")
+    old = sqlite3.connect(str(sb.crm_path))
+    old.execute("CREATE TABLE quotes (id INTEGER PRIMARY KEY, customer TEXT, email TEXT, item TEXT, amount REAL, "
+                "sent_on TEXT, status TEXT, last_reply_on TEXT)")
+    old.execute("INSERT INTO quotes VALUES (7, 'A', 'a@example.com', 'tune-up', 40.0, '2031-03-01', 'sent', NULL)")
+    old.commit(); old.close()
+    db = sb.crm()
+    assert db.execute("SELECT id, note FROM quotes").fetchall()[0]["note"] is None
+    db.close()
+    sb.crm().close()                                   # opening it again is harmless
+
+
 def test_reads_run_freely_but_an_agent_cannot_use_a_tool_outside_its_skill(env):
     led, sb, tools = env
     box = ToolBox(tools, led, Scripted())

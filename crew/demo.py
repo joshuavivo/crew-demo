@@ -34,7 +34,7 @@ EMAILS = [  # id, received_at, sender, subject, body
 
 def seed(sandbox):
     db = sandbox.crm()
-    db.executemany("INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?)", QUOTES)
+    db.executemany("INSERT INTO quotes (id, customer, email, item, amount, sent_on, status, last_reply_on) VALUES (?,?,?,?,?,?,?,?)", QUOTES)
     db.executemany("INSERT INTO emails VALUES (?,?,?,?,?)", EMAILS)
     db.commit()
     db.close()
