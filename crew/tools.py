@@ -46,9 +46,11 @@ class Sandbox:
         db.row_factory = sqlite3.Row
         db.executescript(
             "CREATE TABLE IF NOT EXISTS quotes (id INTEGER PRIMARY KEY, customer TEXT, email TEXT, item TEXT, "
-            "amount REAL, sent_on TEXT, status TEXT, last_reply_on TEXT);"
+            "amount_cents INTEGER, sent_on TEXT, status TEXT, last_reply_on TEXT);"
             "CREATE TABLE IF NOT EXISTS emails (id INTEGER PRIMARY KEY, received_at TEXT, sender TEXT, "
             "subject TEXT, body TEXT);")
+        if "note" not in {r["name"] for r in db.execute("PRAGMA table_info(quotes)")}:
+            db.execute("ALTER TABLE quotes ADD COLUMN note TEXT")   # older sandbox files had no place for update_crm's note
         return db
 
     def email_bodies(self):
@@ -110,7 +112,7 @@ def build_tools(sandbox, ledger, faults):
     def update_crm(quote_id, status, note):
         db = sandbox.crm()
         try:
-            n = db.execute("UPDATE quotes SET status=? WHERE id=?", (status, quote_id)).rowcount
+            n = db.execute("UPDATE quotes SET status=?, note=? WHERE id=?", (status, note, quote_id)).rowcount
             db.commit()
         finally:
             db.close()
@@ -127,7 +129,7 @@ def build_tools(sandbox, ledger, faults):
         "find_stale_quotes": dict(description="List quotes sent at least N days ago with no customer reply.", input_schema=_schema(days="integer"), fn=find_stale_quotes, writes=False),
         "activity_summary": dict(description="Counts of what the crew did on a given day (YYYY-MM-DD).", input_schema=_schema(day="string"), fn=activity_summary, writes=False),
         "send_email": dict(description="Send an email (waits for a person to approve).", input_schema=_schema(to="string", subject="string", body="string"), fn=send_email, writes=True),
-        "update_crm": dict(description="Set a quote's status (waits for a person to approve).", input_schema=_schema(quote_id="integer", status="string", note="string"), fn=update_crm, writes=True),
+        "update_crm": dict(description="Set a quote's status and a short note on why (waits for a person to approve).", input_schema=_schema(quote_id="integer", status="string", note="string"), fn=update_crm, writes=True),
         "post_to_channel": dict(description="Post to the team channel (waits for a person to approve).", input_schema=_schema(channel="string", text="string"), fn=post_to_channel, writes=True),
     }
 

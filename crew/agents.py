@@ -91,11 +91,48 @@ def _words(s):
     return len(s.split())
 
 
+def _shape_problems(out, id_key=None):
+    """A model can answer with valid JSON of the wrong shape: a missing key, a list where an object belongs, a number
+    where text belongs. Such an answer is rejected with the reasons like any other bad work, never allowed to raise,
+    so it takes the send-back-once path. After this returns [], the rest of the checks and the orchestrator can
+    rely on: items is a list of objects (each with a whole-number `id_key` if one is asked for), actions is a list
+    of objects with a text `tool` and an object `args`, and a send_email has text to, subject and body."""
+    if not isinstance(out, dict):
+        return ["the answer is not a JSON object"]
+    items = out.get("items", [])
+    if not isinstance(items, list):
+        return ["items must be a list"]
+    problems = []
+    for n, i in enumerate(items):
+        if not isinstance(i, dict):
+            problems.append(f"item {n}: not an object")
+            continue
+        if id_key and type(i.get(id_key)) is not int:
+            problems.append(f"item {n}: {id_key} is missing or not a whole number")
+        actions = i.get("actions", [])
+        if not isinstance(actions, list):
+            problems.append(f"item {n}: actions must be a list")
+            continue
+        for m, a in enumerate(actions):
+            where = f"item {n} action {m}"
+            if not isinstance(a, dict):
+                problems.append(f"{where}: not an object")
+            elif not isinstance(a.get("tool"), str):
+                problems.append(f"{where}: tool is missing or not text")
+            elif not isinstance(a.get("args"), dict):
+                problems.append(f"{where}: args is missing or not an object")
+            elif a["tool"] == "send_email":
+                for field in ("to", "subject", "body"):
+                    if not isinstance(a["args"].get(field), str):
+                        problems.append(f"{where}: send_email {field} is missing or not text")
+    return problems
+
+
 def _email_problems(a, to, label):
     out = []
     if a.get("tool") != "send_email":
         return out
-    args = a["args"]
+    args = a["args"]   # present: _shape_problems ran first
     if args.get("to") != to:
         out.append(f"{label}: reply goes to {args.get('to')!r}, not the customer on record")
     if not args.get("subject", "").startswith("Re:") and label.startswith("email"):
@@ -106,14 +143,17 @@ def _email_problems(a, to, label):
 
 
 def check_triage(out, ctx):
+    problems = _shape_problems(out, "email_id")
+    if problems:
+        return problems
     unread = {e["id"]: e for e in ctx.tools["list_unread_emails"]["fn"]()}
-    items, problems = out.get("items", []), []
-    ids = [i.get("email_id") for i in items]
+    items = out.get("items", [])
+    ids = [i["email_id"] for i in items]
     if sorted(ids, key=str) != sorted(unread, key=str):
         problems.append(f"emails covered {sorted(ids, key=str)} but unread are {sorted(unread)}")
     for i in items:
-        e = unread.get(i.get("email_id"))
-        if i.get("category") not in {"question", "repair-status", "complaint", "spam"}:
+        e = unread.get(i["email_id"])
+        if not isinstance(i.get("category"), str) or i["category"] not in {"question", "repair-status", "complaint", "spam"}:
             problems.append(f"email {i.get('email_id')}: bad category {i.get('category')!r}")
         if e and i.get("category") == "spam" and i.get("actions"):
             problems.append(f"email {e['id']}: spam must not get a reply")
@@ -126,13 +166,16 @@ def check_triage(out, ctx):
 
 
 def check_followup(out, ctx):
+    problems = _shape_problems(out, "quote_id")
+    if problems:
+        return problems
     stale = {q["id"]: q for q in ctx.tools["find_stale_quotes"]["fn"](ctx.cfg["stale"]["days"])}
-    items, problems = out.get("items", []), []
-    ids = sorted(i.get("quote_id") for i in items)
+    items = out.get("items", [])
+    ids = sorted(i["quote_id"] for i in items)
     if ids != sorted(stale):
         problems.append(f"quotes chased {ids} but stale quotes are {sorted(stale)}")
     for i in items:
-        q = stale.get(i.get("quote_id"))
+        q = stale.get(i["quote_id"])
         for a in i.get("actions", []):
             if q and a.get("tool") == "send_email":
                 problems += _email_problems(a, q["email"], f"quote {q['id']}")
@@ -145,12 +188,16 @@ def check_followup(out, ctx):
 
 
 def check_briefing(out, ctx):
+    problems = _shape_problems(out)
+    if problems:
+        return problems
     truth = ctx.tools["activity_summary"]["fn"](yesterday(ctx.ledger.now))
     truth.pop("day")
-    problems = []
     if out.get("counts") != truth:
         problems.append(f"counts {out.get('counts')} do not match the activity log {truth}")
-    if _words(out.get("summary", "")) > 60:
+    if not isinstance(out.get("summary", ""), str):
+        problems.append("summary must be text")
+    elif _words(out.get("summary", "")) > 60:
         problems.append("summary over 60 words")
     return problems
 

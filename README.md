@@ -176,10 +176,10 @@ python3 -m crew run --model real --interactive --now 2031-03-12T10:00 --goal "Tr
 - **Retries are not exactly-once.** If a job fails after some actions ran, the retry re-checks the CRM and inbox state; triage marks each email and follow-up marks each quote only after its actions finish, but a crash between a send and its mark can repeat one action.
 - **The clock is yours.** Time is an input (`--now`). There is no daemon; something else would need to call `run-due` every minute.
 - **Costs are estimates.** The budget is checked before each call and a real call may only ask for as much output as the budget has left, so one call can overshoot a limit by its input cost. Rates in `crew.toml` are list prices from December 2026 and will go stale.
-- **The ledger is tamper-evident to ordinary code, not tamper-proof.** Triggers refuse UPDATE and DELETE; anyone who can edit the file can drop the triggers.
+- **The ledger and the notes are tamper-evident to ordinary code, not tamper-proof.** Triggers refuse UPDATE and DELETE on the activity log and on the memory notes; anyone who can edit the file can drop the triggers. (A memory file made without the triggers gets them the next time it is opened.)
 - **One process, one SQLite file each for CRM, ledger and memory.** No concurrency control, no multi-user approval, no authentication.
 - **No real integrations.** "Send email", "update CRM" and "post to chat" write to files and SQLite in `sandbox/`. Nothing leaves the machine.
-- **Small by design.** About 1,240 lines of source (counting blanks and docstrings, excluding tests, fixtures and the vendored gate). No framework, no vector store, no prompt-injection filter beyond the gate.
+- **Small by design.** About 1,300 lines of source (counting blanks and docstrings, excluding tests, fixtures and the vendored gate). No framework, no vector store, no prompt-injection filter beyond the gate.
 
 ## Layout
 

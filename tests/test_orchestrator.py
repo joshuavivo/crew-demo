@@ -4,6 +4,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from conftest import TICKS, fixtures, outbox, world
+from crew.memory import Memory
 from crew.model import ClaudeModel, ScriptedModel
 from crew.tools import Decision, Faults
 
@@ -23,6 +24,26 @@ def test_a_failed_check_sends_the_work_back_once_and_the_redo_is_what_gets_acted
     checks = [e["payload"]["passed"] for e in ctx.ledger.events(kind="check")]
     assert checks == [False, True] and "step_redo" in kinds(ctx) and report["status"] == "done"
     assert all(f"quote #{q}" in m["body"] for q, m in zip((101, 102), outbox(ctx) ))   # the redone drafts, not the first ones
+
+
+def test_a_malformed_first_answer_is_sent_back_like_any_bad_work_and_nothing_is_acted_on_from_it(tmp_path):
+    """Valid JSON of the wrong shape (an item with no quote_id, an email with no args) used to raise inside the check,
+    so the run failed and the redo never happened."""
+    fx = fixtures()
+    k = "follow-up|2031-03-10T09:00"
+    bad = json.loads(fx[k + "|a2|t1"]["content"][0]["text"])
+    del bad["items"][0]["quote_id"]
+    del bad["items"][1]["actions"][0]["args"]
+    fx[k + "|a1|t1"]["content"][0]["text"] = json.dumps(bad)
+    ctx, orch, _, _ = world(tmp_path, model=ScriptedModel(fx))
+    report = run_followup(ctx, orch)
+    checks = ctx.ledger.events(kind="check")
+    assert [c["payload"]["passed"] for c in checks] == [False, True] and report["status"] == "done"
+    assert "quote_id" in checks[0]["payload"]["problems"][0] and "args" in checks[0]["payload"]["problems"][1]
+    assert kinds(ctx).count("step_redo") == 1 and not ctx.ledger.events(kind="run_error")
+    first_attempt = [e for e in ctx.ledger.events() if e["id"] < checks[0]["id"]]
+    assert not [e for e in first_attempt if e["kind"] == "approval_requested"]   # nothing from the bad draft was offered for approval
+    assert all(f"quote #{q}" in m["body"] for q, m in zip((101, 102), outbox(ctx)))
 
 
 def test_two_failed_checks_fail_the_step_and_nothing_is_acted_on(tmp_path):
@@ -96,13 +117,13 @@ def test_per_run_budget_stops_a_run_before_its_next_model_call(tmp_path):
 
 
 def test_what_one_day_teaches_the_next_day_reaches_the_prompt(tmp_path):
-    def day2(clear):
-        ctx, orch, sched, _ = world(tmp_path / ("clear" if clear else "keep"))
+    def day2(forget):
+        ctx, orch, sched, _ = world(tmp_path / ("forget" if forget else "keep"))
         for now in ("2031-03-10T08:00", "2031-03-10T08:30", "2031-03-10T09:00", "2031-03-10T09:05"):
             sched.run_due(now)
         assert ctx.memory.recall("inbox-triage")                       # day 1 wrote notes
-        if clear:
-            ctx.memory.db.execute("DELETE FROM notes"); ctx.memory.db.commit()
+        if forget:                                                      # the control: day 2 with an empty memory file (notes cannot be deleted)
+            ctx.memory = Memory(tmp_path / "forget" / "empty-memory.db")
         sched.run_due("2031-03-11T13:30")
         return [m["to"] for m in outbox(ctx)], ctx
     with_mem, ctx = day2(False)
@@ -312,7 +333,7 @@ def test_a_failed_goal_still_reports_the_steps_that_finished(tmp_path):
     ]
     ctx, orch, calls = _real_world(tmp_path, script)
     db = ctx.sandbox.crm()
-    db.execute("INSERT INTO quotes VALUES (7,'Priya Raman','priya.raman@example.com','Wheel truing',40.0,'2031-03-01','sent',NULL)"); db.commit(); db.close()
+    db.execute("INSERT INTO quotes (id, customer, email, item, amount_cents, sent_on, status, last_reply_on) VALUES (7,'Priya Raman','priya.raman@example.com','Wheel truing',4000,'2031-03-01','sent',NULL)"); db.commit(); db.close()
     report = orch.run_goal("goal#1", "Triage, then chase quotes")
     assert len(outbox(ctx)) == 1 and report["status"] == "failed"
     assert report["done"] == ["inbox-triage"] and report["left_undone"] == ["follow-up"]

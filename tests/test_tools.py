@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 
@@ -61,6 +62,49 @@ def test_edit_then_approve_runs_the_edited_call_as_a_new_request(env):
     assert decisions == ["edited", "approved"]
 
 
+def _insert_quote(sb):
+    db = sb.crm()
+    db.execute("INSERT INTO quotes (id, customer, email, item, amount_cents, sent_on, status, last_reply_on) "
+               "VALUES (7, 'A', 'a@example.com', 'tune-up', 4000, '2031-03-01', 'sent', NULL)")
+    db.commit(); db.close()
+
+
+def test_update_crm_stores_the_note_the_approver_was_shown(env):
+    led, sb, tools = env
+    _insert_quote(sb)
+    args = {"quote_id": 7, "status": "followed_up", "note": "nudge sent"}
+    ToolBox(tools, led, Scripted(Decision("approve"))).act("r", "a", "update_crm", args, ALL)
+    db = sb.crm()
+    row = db.execute("SELECT status, note FROM quotes WHERE id=7").fetchone()
+    db.close()
+    assert (row["status"], row["note"]) == ("followed_up", "nudge sent")
+
+
+def test_the_demo_crm_keeps_money_as_whole_cents(tmp_path):
+    from crew.demo import seed
+    from crew.tools import Sandbox
+    sb = Sandbox(tmp_path / "s")
+    seed(sb)
+    db = sb.crm()
+    rows = db.execute("SELECT amount_cents, typeof(amount_cents) AS t FROM quotes ORDER BY id").fetchall()
+    db.close()
+    assert [r["amount_cents"] for r in rows] == [8500, 42000, 12000, 16000] and {r["t"] for r in rows} == {"integer"}
+
+
+def test_a_crm_file_made_before_notes_were_stored_gains_the_column(tmp_path):
+    from crew.tools import Sandbox
+    sb = Sandbox(tmp_path / "old")
+    old = sqlite3.connect(str(sb.crm_path))
+    old.execute("CREATE TABLE quotes (id INTEGER PRIMARY KEY, customer TEXT, email TEXT, item TEXT, amount REAL, "
+                "sent_on TEXT, status TEXT, last_reply_on TEXT)")
+    old.execute("INSERT INTO quotes VALUES (7, 'A', 'a@example.com', 'tune-up', 40.0, '2031-03-01', 'sent', NULL)")
+    old.commit(); old.close()
+    db = sb.crm()
+    assert db.execute("SELECT id, note FROM quotes").fetchall()[0]["note"] is None
+    db.close()
+    sb.crm().close()                                   # opening it again is harmless
+
+
 def test_reads_run_freely_but_an_agent_cannot_use_a_tool_outside_its_skill(env):
     led, sb, tools = env
     box = ToolBox(tools, led, Scripted())
@@ -95,6 +139,31 @@ def test_memory_keeps_notes_but_refuses_customer_email_text(tmp_path):
         mem.remember("triage", "y", "z" * 300, "2031-03-10")
     mem.remember("triage", "style", "Updated rule", "2031-03-11")
     assert mem.recall("triage")["style"] == "Updated rule"
+
+
+def test_notes_cannot_be_updated_or_deleted_even_from_a_second_connection(tmp_path):
+    path = tmp_path / "m.db"
+    mem = Memory(path)
+    mem.remember("triage", "style", "Owner never promises dates in replies", "2031-03-10")
+    other = sqlite3.connect(str(path))
+    for sql in ("UPDATE notes SET value='forged'", "DELETE FROM notes"):
+        for db in (mem.db, other):
+            with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+                db.execute(sql)
+            db.rollback()                       # a refused write leaves its transaction open, which would lock the other connection
+    assert Memory(path).recall("triage") == {"style": "Owner never promises dates in replies"}
+
+
+def test_an_older_memory_file_without_the_triggers_gains_them_when_opened(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(str(path))
+    old.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, day TEXT, key TEXT, value TEXT)")
+    old.execute("INSERT INTO notes (agent, day, key, value) VALUES ('triage', '2031-03-10', 'k', 'v')")
+    old.commit(); old.close()
+    mem = Memory(path)
+    assert mem.recall("triage") == {"k": "v"}
+    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+        mem.db.execute("DELETE FROM notes")
 
 
 @pytest.mark.parametrize("note", [

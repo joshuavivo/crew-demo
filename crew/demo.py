@@ -6,11 +6,11 @@ from .app import ROOT, build
 from .tools import Faults
 from .transcript import render
 
-QUOTES = [  # id, customer, email, item, amount, sent_on, status, last_reply_on
-    (101, "Hana Brooks", "hana.brooks@example.com", "wheel true and brake service", 85.0, "2031-03-05", "sent", None),
-    (102, "Omar Lindqvist", "omar.l@example.com", "e-bike battery replacement", 420.0, "2031-03-06", "sent", None),
-    (103, "Tess Okafor", "tess.okafor@example.com", "full tune-up", 120.0, "2031-03-08", "sent", None),
-    (104, "Jonas Weber", "jonas.weber@example.com", "new saddle and fit", 160.0, "2031-03-04", "sent", "2031-03-07"),
+QUOTES = [  # id, customer, email, item, amount in cents, sent_on, status, last_reply_on
+    (101, "Hana Brooks", "hana.brooks@example.com", "wheel true and brake service", 8500, "2031-03-05", "sent", None),
+    (102, "Omar Lindqvist", "omar.l@example.com", "e-bike battery replacement", 42000, "2031-03-06", "sent", None),
+    (103, "Tess Okafor", "tess.okafor@example.com", "full tune-up", 12000, "2031-03-08", "sent", None),
+    (104, "Jonas Weber", "jonas.weber@example.com", "new saddle and fit", 16000, "2031-03-04", "sent", "2031-03-07"),
 ]
 EMAILS = [  # id, received_at, sender, subject, body
     (1, "2031-03-10T07:15", "priya.raman@example.com", "Tubeless conversions?",
@@ -34,7 +34,7 @@ EMAILS = [  # id, received_at, sender, subject, body
 
 def seed(sandbox):
     db = sandbox.crm()
-    db.executemany("INSERT INTO quotes VALUES (?,?,?,?,?,?,?,?)", QUOTES)
+    db.executemany("INSERT INTO quotes (id, customer, email, item, amount_cents, sent_on, status, last_reply_on) VALUES (?,?,?,?,?,?,?,?)", QUOTES)
     db.executemany("INSERT INTO emails VALUES (?,?,?,?,?)", EMAILS)
     db.commit()
     db.close()
