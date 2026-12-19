@@ -1,9 +1,19 @@
 """Per-agent notes that persist between runs (SQLite). Rows are only ever added; the latest row for a key wins.
+Like the ledger, the table has two triggers that abort UPDATE and DELETE, so the rule is enforced by the database
+and not only by this class. They are created if missing, so an older memory file gains them when it is opened.
 
 One rule is enforced in code: a note may not contain customer email text. The caller passes the
 bodies it knows about, and a note that shares a run of 25 characters with any of them is refused.
 """
 import sqlite3
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, day TEXT, key TEXT, value TEXT);
+CREATE TRIGGER IF NOT EXISTS notes_no_update BEFORE UPDATE ON notes
+BEGIN SELECT RAISE(ABORT, 'memory is append-only: UPDATE refused, add a newer note with the same key instead'); END;
+CREATE TRIGGER IF NOT EXISTS notes_no_delete BEFORE DELETE ON notes
+BEGIN SELECT RAISE(ABORT, 'memory is append-only: DELETE refused, add a newer note with the same key instead'); END;
+"""
 
 WINDOW = 25
 MAX_NOTE = 240
@@ -20,8 +30,7 @@ def _norm(s):
 class Memory:
     def __init__(self, path):
         self.db = sqlite3.connect(str(path))
-        self.db.execute("CREATE TABLE IF NOT EXISTS notes (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, "
-                        "day TEXT, key TEXT, value TEXT)")
+        self.db.executescript(SCHEMA)
 
     def remember(self, agent, key, value, day, email_bodies=()):
         if len(value) > MAX_NOTE:

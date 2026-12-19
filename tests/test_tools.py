@@ -1,4 +1,5 @@
 import json
+import sqlite3
 
 import pytest
 
@@ -95,6 +96,31 @@ def test_memory_keeps_notes_but_refuses_customer_email_text(tmp_path):
         mem.remember("triage", "y", "z" * 300, "2031-03-10")
     mem.remember("triage", "style", "Updated rule", "2031-03-11")
     assert mem.recall("triage")["style"] == "Updated rule"
+
+
+def test_notes_cannot_be_updated_or_deleted_even_from_a_second_connection(tmp_path):
+    path = tmp_path / "m.db"
+    mem = Memory(path)
+    mem.remember("triage", "style", "Owner never promises dates in replies", "2031-03-10")
+    other = sqlite3.connect(str(path))
+    for sql in ("UPDATE notes SET value='forged'", "DELETE FROM notes"):
+        for db in (mem.db, other):
+            with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+                db.execute(sql)
+            db.rollback()                       # a refused write leaves its transaction open, which would lock the other connection
+    assert Memory(path).recall("triage") == {"style": "Owner never promises dates in replies"}
+
+
+def test_an_older_memory_file_without_the_triggers_gains_them_when_opened(tmp_path):
+    path = tmp_path / "old.db"
+    old = sqlite3.connect(str(path))
+    old.execute("CREATE TABLE notes (id INTEGER PRIMARY KEY AUTOINCREMENT, agent TEXT, day TEXT, key TEXT, value TEXT)")
+    old.execute("INSERT INTO notes (agent, day, key, value) VALUES ('triage', '2031-03-10', 'k', 'v')")
+    old.commit(); old.close()
+    mem = Memory(path)
+    assert mem.recall("triage") == {"k": "v"}
+    with pytest.raises(sqlite3.DatabaseError, match="append-only"):
+        mem.db.execute("DELETE FROM notes")
 
 
 @pytest.mark.parametrize("note", [

@@ -17,6 +17,10 @@ stand-in for the model; real mode uses the Claude Messages API and has been test
   problem and the specialist gets one redo with the reasons. A passed check also guarantees the shape the
   orchestrator reads when it performs actions. Nothing unsafe happened before: no action ran from a failed check.
   The scripted demo never makes these slips, so its transcript is unchanged.
+- The memory `notes` table is now append-only in the database, like the ledger: two triggers abort UPDATE and
+  DELETE. Before, "rows are only ever added" was a convention of the `Memory` class, and a test cleared the table
+  with `DELETE`. The triggers are created if missing, so an existing sandbox file gains them when it is opened.
+  The test that needed "day 2 without the notes" now swaps in an empty memory file instead of deleting rows.
 
 ### Corrections to the commit history
 - Commit eb9556d's message says the budgets drop by the same factor as the rates. They do not; the values in

@@ -28,7 +28,7 @@ To show, on fictional data and in five minutes, the parts of an agent system tha
 
 **Budgets read the ledger.** Estimated dollars come from usage numbers times the rates in `crew.toml`; per-run and per-day totals are sums over ledger rows. The check runs before each model call, so a stop is always between calls and the ledger stays consistent (every run has one start and one end). In real mode each call also asks for no more output than the budget has left, so a call can overshoot only by its input cost.
 
-**Memory is notes, not transcripts.** Short facts per agent, latest row per key wins. The "no customer email text" rule is code: a note sharing a 25-character run with any stored email body is refused.
+**Memory is notes, not transcripts.** Short facts per agent, latest row per key wins; like the ledger, the table refuses UPDATE and DELETE with triggers, so a correction is a newer row. The "no customer email text" rule is code: a note sharing a 25-character run with any stored email body is refused.
 
 ## Objections, and the honest answers
 

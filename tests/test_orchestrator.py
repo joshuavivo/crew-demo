@@ -4,6 +4,7 @@ from types import SimpleNamespace as NS
 import pytest
 
 from conftest import TICKS, fixtures, outbox, world
+from crew.memory import Memory
 from crew.model import ClaudeModel, ScriptedModel
 from crew.tools import Decision, Faults
 
@@ -116,13 +117,13 @@ def test_per_run_budget_stops_a_run_before_its_next_model_call(tmp_path):
 
 
 def test_what_one_day_teaches_the_next_day_reaches_the_prompt(tmp_path):
-    def day2(clear):
-        ctx, orch, sched, _ = world(tmp_path / ("clear" if clear else "keep"))
+    def day2(forget):
+        ctx, orch, sched, _ = world(tmp_path / ("forget" if forget else "keep"))
         for now in ("2031-03-10T08:00", "2031-03-10T08:30", "2031-03-10T09:00", "2031-03-10T09:05"):
             sched.run_due(now)
         assert ctx.memory.recall("inbox-triage")                       # day 1 wrote notes
-        if clear:
-            ctx.memory.db.execute("DELETE FROM notes"); ctx.memory.db.commit()
+        if forget:                                                      # the control: day 2 with an empty memory file (notes cannot be deleted)
+            ctx.memory = Memory(tmp_path / "forget" / "empty-memory.db")
         sched.run_due("2031-03-11T13:30")
         return [m["to"] for m in outbox(ctx)], ctx
     with_mem, ctx = day2(False)
