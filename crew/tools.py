@@ -46,7 +46,7 @@ class Sandbox:
         db.row_factory = sqlite3.Row
         db.executescript(
             "CREATE TABLE IF NOT EXISTS quotes (id INTEGER PRIMARY KEY, customer TEXT, email TEXT, item TEXT, "
-            "amount REAL, sent_on TEXT, status TEXT, last_reply_on TEXT);"
+            "amount_cents INTEGER, sent_on TEXT, status TEXT, last_reply_on TEXT);"
             "CREATE TABLE IF NOT EXISTS emails (id INTEGER PRIMARY KEY, received_at TEXT, sender TEXT, "
             "subject TEXT, body TEXT);")
         if "note" not in {r["name"] for r in db.execute("PRAGMA table_info(quotes)")}:

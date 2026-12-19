@@ -64,8 +64,8 @@ def test_edit_then_approve_runs_the_edited_call_as_a_new_request(env):
 
 def _insert_quote(sb):
     db = sb.crm()
-    db.execute("INSERT INTO quotes (id, customer, email, item, amount, sent_on, status, last_reply_on) "
-               "VALUES (7, 'A', 'a@example.com', 'tune-up', 40.0, '2031-03-01', 'sent', NULL)")
+    db.execute("INSERT INTO quotes (id, customer, email, item, amount_cents, sent_on, status, last_reply_on) "
+               "VALUES (7, 'A', 'a@example.com', 'tune-up', 4000, '2031-03-01', 'sent', NULL)")
     db.commit(); db.close()
 
 
@@ -78,6 +78,17 @@ def test_update_crm_stores_the_note_the_approver_was_shown(env):
     row = db.execute("SELECT status, note FROM quotes WHERE id=7").fetchone()
     db.close()
     assert (row["status"], row["note"]) == ("followed_up", "nudge sent")
+
+
+def test_the_demo_crm_keeps_money_as_whole_cents(tmp_path):
+    from crew.demo import seed
+    from crew.tools import Sandbox
+    sb = Sandbox(tmp_path / "s")
+    seed(sb)
+    db = sb.crm()
+    rows = db.execute("SELECT amount_cents, typeof(amount_cents) AS t FROM quotes ORDER BY id").fetchall()
+    db.close()
+    assert [r["amount_cents"] for r in rows] == [8500, 42000, 12000, 16000] and {r["t"] for r in rows} == {"integer"}
 
 
 def test_a_crm_file_made_before_notes_were_stored_gains_the_column(tmp_path):

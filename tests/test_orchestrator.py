@@ -333,7 +333,7 @@ def test_a_failed_goal_still_reports_the_steps_that_finished(tmp_path):
     ]
     ctx, orch, calls = _real_world(tmp_path, script)
     db = ctx.sandbox.crm()
-    db.execute("INSERT INTO quotes (id, customer, email, item, amount, sent_on, status, last_reply_on) VALUES (7,'Priya Raman','priya.raman@example.com','Wheel truing',40.0,'2031-03-01','sent',NULL)"); db.commit(); db.close()
+    db.execute("INSERT INTO quotes (id, customer, email, item, amount_cents, sent_on, status, last_reply_on) VALUES (7,'Priya Raman','priya.raman@example.com','Wheel truing',4000,'2031-03-01','sent',NULL)"); db.commit(); db.close()
     report = orch.run_goal("goal#1", "Triage, then chase quotes")
     assert len(outbox(ctx)) == 1 and report["status"] == "failed"
     assert report["done"] == ["inbox-triage"] and report["left_undone"] == ["follow-up"]

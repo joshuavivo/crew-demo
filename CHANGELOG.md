@@ -24,6 +24,12 @@ stand-in for the model; real mode uses the Claude Messages API and has been test
 - `update_crm` took a `note`, showed it to the approver, and then threw it away. It is now stored in a new nullable
   `note` column on the demo `quotes` table, written in the same UPDATE as the status. A sandbox file made before
   this gains the column the next time it is opened. The demo transcript is unchanged.
+- The demo CRM kept `quotes.amount` as a REAL (floating-point money). It is now `amount_cents`, an INTEGER, with the
+  seed data in whole cents. The scripted demo never uses the amount, so its transcript is byte-identical.
+  `find_stale_quotes` returns every column of a quote, so in real mode the model now sees `amount_cents` (whole
+  cents) where it saw `amount`, and the `note` column from the entry above. Only the demo
+  seeds this table and it rebuilds its folder on every run; a hand-kept sandbox file with the old `amount` column
+  must be deleted and re-seeded.
 
 ### Corrections to the commit history
 - Commit eb9556d's message says the budgets drop by the same factor as the rates. They do not; the values in
