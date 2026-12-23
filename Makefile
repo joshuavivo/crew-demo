@@ -1,5 +1,7 @@
+PYTHON ?= python3
+
 .PHONY: demo test
 demo:
-	python3 -m crew demo
+	$(PYTHON) -m crew demo
 test:
-	python3 -m pytest
+	$(PYTHON) -m pytest

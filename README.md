@@ -6,7 +6,7 @@ A small multi-agent system you can watch run: a head-of-staff agent plans the wo
 
 ## Quickstart
 
-You need Python 3.11 or newer. Nothing else.
+You need Python 3.11 or newer. The demo needs nothing else; the tests also need pytest. The `python3` that comes with a Mac is older: install a newer one and use its name below, for example `python3.14` or `make demo PYTHON=python3.14`.
 
 ```sh
 git clone https://github.com/joshuavivo/crew-demo.git
@@ -17,8 +17,9 @@ python3 -m crew demo        # or: make demo
 It replays two fictional days in about a tenth of a second and prints a transcript. To run the tests:
 
 ```sh
-python3 -m pip install pytest
-python3 -m pytest
+python3 -m venv .venv
+.venv/bin/python -m pip install pytest
+.venv/bin/python -m pytest
 ```
 
 ## What you will see
