@@ -1,8 +1,14 @@
 # crew-demo
 
-A small multi-agent system you can watch run: a head-of-staff agent plans the work, hands it to three specialist agents that each follow a written skill file, checks what they hand back, and lets nothing be sent or changed until a person (in the demo, a policy file standing in for one) approves that exact call. It also has the pieces an agent needs once it has to keep running: a scheduler with retries, an append-only activity log, cost limits and a small memory.
+**A small team of AI agents that does the work, checks it, and asks before anything goes out.**
 
-> **Honest label.** This is a demo on a fictional company (Kestrel Cycles, a made-up bike-repair chain, all names and data invented, all addresses at example.com). It has not run in production and has not served a real user. By default the "model" is a **scripted stand-in** that replays fixture answers, so the demo needs no API key and no network and produces the same run every time. A real-model mode exists but has only been tested with a fake client. See [Limits](#limits-and-what-this-does-not-do).
+One agent plans and hands the work to three specialists. Every email or CRM change waits for approval.
+
+> **This is a demo.** The bike shop is made up, the AI model is a script with fixed answers, and a rules file plays the owner. It has not run in production.
+
+![Agents draft customer replies. One is approved, one is edited first, one is denied. Later a draft is sent back for a fix, notes from the day before are recalled, and the daily budget stops the run.](docs/demo.gif)
+
+*Parts of the real output of `make demo`, slowed down, with captions added. `...` marks cuts.*
 
 ## Quickstart
 
@@ -22,7 +28,29 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-## What you will see
+## What it does
+
+- **Asks first.** Every email, CRM change or post needs approval for that exact call.
+- **Checks the work.** A draft that fails a check goes back once, with the reason.
+- **Remembers.** What the owner changed on Monday is used on Tuesday.
+- **Stops at the budget** and says what it did not finish.
+- **Logs everything.** The database refuses edits and deletes to the log. See [Limits](#limits-and-what-this-does-not-do).
+
+## More detail
+
+Click a line to open it.
+
+<details>
+<summary><a name="background"></a><b>Background</b></summary>
+
+A small multi-agent system you can watch run: a head-of-staff agent plans the work, hands it to three specialist agents that each follow a written skill file, checks what they hand back, and lets nothing be sent or changed until a person (in the demo, a policy file standing in for one) approves that exact call. It also has the pieces an agent needs once it has to keep running: a scheduler with retries, an append-only activity log, cost limits and a small memory.
+
+> **Honest label.** This is a demo on a fictional company (Kestrel Cycles, a made-up bike-repair chain, all names and data invented, all addresses at example.com). It has not run in production and has not served a real user. By default the "model" is a **scripted stand-in** that replays fixture answers, so the demo needs no API key and no network and produces the same run every time. A real-model mode exists but has only been tested with a fake client. See [Limits](#limits-and-what-this-does-not-do).
+
+</details>
+
+<details>
+<summary><a name="what-you-will-see"></a><b>What you will see</b></summary>
 
 `python3 -m crew demo` prints these sections, in order:
 
@@ -114,7 +142,10 @@ RUN inbox-triage@2031-03-11T12:00#1  (scheduled job inbox-triage@2031-03-11T12:0
 
 Read any run back later with `python3 -m crew log --db sandbox/demo/ledger.db [--run <run id>]`. Replay a single tick on the demo's saved state with `python3 -m crew run-due --now 2031-03-12T08:00`.
 
-## How it fits together
+</details>
+
+<details>
+<summary><a name="how-it-fits-together"></a><b>How it fits together</b></summary>
 
 ```text
                  schedule.toml (cron-like table)           owner goal
@@ -145,7 +176,10 @@ The three specialists and what each skill file says (`skills/<name>/SKILL.md`: w
 
 The checks are ordinary Python against the CRM and the ledger, not a second model's opinion. A failed check sends the work back once with the reasons; a second failure fails the step and nothing is acted on.
 
-## How the approval gate works
+</details>
+
+<details>
+<summary><a name="how-the-approval-gate-works"></a><b>How the approval gate works</b></summary>
 
 Specialists never call a write tool. They return proposals. After a proposal passes its check, the orchestrator submits each action to [agent-permission-gate](https://github.com/joshuavivo/agent-permission-gate), which holds the exact arguments for that request until a person decides. Approve runs those held arguments once. Deny leaves no effect. Edit closes the old request and opens a new one for the edited arguments, so the person approves what will run, not what was first proposed. Each decision lands in the ledger with the call's argument hash before the tool runs.
 
@@ -153,7 +187,10 @@ How the gate is reused: it is **vendored, unmodified**, in `crew/vendor/agent_pe
 
 To play the owner yourself, add `--interactive` to `run` or `run-due`: the terminal asks approve, deny or edit for each write instead of reading `policy.toml`. This is meant for real mode. The scripted model only has answers for the demo's own timeline, so if you change a decision there, later fixtures (for example the briefing's counts) can stop matching the ledger and the check will reject them.
 
-## Switching to a real model
+</details>
+
+<details>
+<summary><a name="switching-to-a-real-model"></a><b>Switching to a real model</b></summary>
 
 Run the demo once first, so `sandbox/demo` exists with the fictional CRM in it.
 
@@ -169,7 +206,10 @@ python3 -m crew run --model real --interactive --now 2031-03-12T10:00 --goal "Tr
 - **What is tested, with a fake client only:** the request shape, the tool-result round trip, thinking blocks sent back unchanged on the next turn, an answer cut off at the model's `max_tokens`, stopped by the context window or declined (`refusal`) failing the run with its cost still logged, and an answer cut short by the budget ending as a budget stop, which the scheduler does not retry. Whether a live model follows the skills well enough to pass the checks is unknown.
 - **Cost:** `max_tokens` is 16000 because the model's thinking counts against it, and each call asks for no more output than the budget has left. With the demo's limits ($0.03 a run) the first call gets at most 3,000 output tokens and later calls less, likely too little for a model that thinks first, so raise `per_run_usd` and `per_day_usd` in `crew.toml` before a real run. The rates in `crew.toml` are claude-sonnet-5-5's list prices as of December 2026, without caching or batch discounts; change them if you change the model.
 
-## Limits and what this does not do
+</details>
+
+<details>
+<summary><a name="limits-and-what-this-does-not-do"></a><b>Limits and what this does not do</b></summary>
 
 - **The default model is a script.** The demo shows the harness (planning, checks, approval, scheduling, logging, budgets, memory), not that a model can do the work. The checks and gate are real code; the answers they judge are fixtures.
 - **The checks test structure and facts, not quality.** They verify recipients, coverage, counts and required references against the CRM and the ledger. They do not judge tone, accuracy of free text, or whether a reply is a good idea. The owner's approval does that.
@@ -182,7 +222,10 @@ python3 -m crew run --model real --interactive --now 2031-03-12T10:00 --goal "Tr
 - **No real integrations.** "Send email", "update CRM" and "post to chat" write to files and SQLite in `sandbox/`. Nothing leaves the machine.
 - **Small by design.** About 1,300 lines of source (counting blanks and docstrings, excluding tests, fixtures and the vendored gate). No framework, no vector store, no prompt-injection filter beyond the gate.
 
-## Layout
+</details>
+
+<details>
+<summary><a name="layout"></a><b>Layout</b></summary>
 
 ```text
 crew/orchestrator.py   plan, hand off, check, act, learn, report
@@ -201,10 +244,15 @@ schedule.toml          the job table      crew.toml   limits and rates
 
 See [DESIGN.md](DESIGN.md) for decisions and trade-offs.
 
+</details>
+
+<details>
+<summary><a name="license"></a><b>License</b></summary>
+
+MIT. See [LICENSE](LICENSE). The vendored gate keeps its own copy of the same licence.
+
+</details>
+
 ## Credit
 
 Architected and directed by Joshua Vivo (Shadow Vivo LLC), built with AI assistance (Claude). The design and the judgment are mine.
-
-## License
-
-MIT. See [LICENSE](LICENSE). The vendored gate keeps its own copy of the same licence.
