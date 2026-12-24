@@ -2,25 +2,42 @@
 
 **A small team of AI agents that does the work, checks it, and asks before anything goes out.**
 
-One agent plans and hands the work to three specialists. Every email or CRM change waits for approval.
+![Three robots write at a desk while a person checks a page. One draft is approved, one is edited, weak work goes back, and the run stops once its budget is spent.](docs/demo.gif)
+
+*Parts of the real output of `make demo`, slowed down; `...` marks cuts. Drawings and captions added.*
 
 > **This is a demo.** The bike shop is made up, the AI model is a script with fixed answers, and a rules file plays the owner. It has not run in production.
 
-![Agents draft customer replies. One is approved, one is edited first, one is denied. Later a draft is sent back for a fix, notes from the day before are recalled, and the daily budget stops the run.](docs/demo.gif)
+- **Asks first.** Every email, CRM change or post needs approval for that exact call.
+- **Checks the work.** A draft that fails a check goes back once, with the reason.
+- **Remembers.** What the owner changed on Monday is used on Tuesday.
+- **Stops once the budget is spent** and says what it did not finish. One call can go slightly over.
 
-*Parts of the real output of `make demo`, slowed down, with captions added. `...` marks cuts.*
-
-## Quickstart
-
-You need Python 3.11 or newer. The demo needs nothing else; the tests also need pytest. The `python3` that comes with a Mac is older: install a newer one and use its name below, for example `python3.14` or `make demo PYTHON=python3.14`.
+## Try it
 
 ```sh
 git clone https://github.com/joshuavivo/crew-demo.git
 cd crew-demo
-python3 -m crew demo        # or: make demo
+make demo
 ```
 
-It replays two fictional days in about a tenth of a second and prints a transcript. To run the tests:
+Needs Python 3.11+. Nothing else to install.
+
+## More detail
+
+Click a line to open it.
+
+<details>
+<summary><a name="on-a-mac"></a><b>On a Mac</b></summary>
+
+The `python3` that comes with a Mac is older than 3.11. With a newer one installed, name it: `make demo PYTHON=python3.14`.
+
+</details>
+
+<details>
+<summary><a name="run-the-tests"></a><b>Run the tests</b></summary>
+
+`make demo` is the same as `python3 -m crew demo`. It replays two fictional days in about a tenth of a second and prints a transcript. The tests need pytest:
 
 ```sh
 python3 -m venv .venv
@@ -28,17 +45,14 @@ python3 -m venv .venv
 .venv/bin/python -m pytest
 ```
 
-## What it does
+</details>
 
-- **Asks first.** Every email, CRM change or post needs approval for that exact call.
-- **Checks the work.** A draft that fails a check goes back once, with the reason.
-- **Remembers.** What the owner changed on Monday is used on Tuesday.
-- **Stops at the budget** and says what it did not finish.
-- **Logs everything.** The database refuses edits and deletes to the log. See [Limits](#limits-and-what-this-does-not-do).
+<details>
+<summary><a name="the-log"></a><b>The log</b></summary>
 
-## More detail
+Everything is logged, and the database refuses edits and deletes to the log. See [Limits](#limits-and-what-this-does-not-do).
 
-Click a line to open it.
+</details>
 
 <details>
 <summary><a name="background"></a><b>Background</b></summary>
